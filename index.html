@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>원희의 핏로그</title>
+
+  <!-- PWA / iOS 홈 화면 추가 -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#8B5CF6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="핏로그">
+  <meta name="application-name" content="원희의 핏로그">
+  <meta name="description" content="몸무게·식단·운동·마운자로 주사를 한 화면에서 기록하는 원희의 다이어트 로그">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="bg-blobs" aria-hidden="true"></div>
+
+  <div class="app">
+    <!-- ── 헤더 ── -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <img src="icon-192.png" alt="">
+        </div>
+        <div class="brand-text">
+          <h1>원희의 핏로그</h1>
+          <p id="today-date-text">불러오는 중…</p>
+        </div>
+      </div>
+      <span class="badge-day" id="badge-routine">오늘</span>
+    </header>
+
+    <main>
+      <!-- ═══════════ 홈 / 오늘 ═══════════ -->
+      <section class="tab-panel active" id="tab-home">
+
+        <!-- 히어로: 링 게이지 + 체중 -->
+        <div class="hero-card">
+          <div class="hero-top">
+            <div class="ring-wrap">
+              <svg class="ring" viewBox="0 0 140 140" role="img" aria-label="오늘 섭취 칼로리 게이지">
+                <defs>
+                  <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#C4B5FD"/>
+                    <stop offset="100%" stop-color="#7C3AED"/>
+                  </linearGradient>
+                </defs>
+                <circle class="ring-track" cx="70" cy="70" r="56"></circle>
+                <circle class="ring-fill" id="ring-fill" cx="70" cy="70" r="56"
+                        transform="rotate(-90 70 70)"></circle>
+              </svg>
+              <div class="ring-center">
+                <span class="ring-kcal" id="ring-kcal">0</span>
+                <span class="ring-unit">kcal</span>
+                <span class="ring-pct" id="ring-pct">0%</span>
+              </div>
+            </div>
+
+            <div class="hero-right">
+              <div class="hero-label">현재 체중</div>
+              <div class="hero-weight"><span id="dash-weight">-</span><em>kg</em></div>
+              <div class="badge-loss" id="dash-weight-diff">기록 없음</div>
+              <div class="hero-sub" id="dash-weight-sub">첫 기록을 남겨 주세요</div>
+            </div>
+          </div>
+
+          <div class="hero-stats">
+            <div class="hero-stat">
+              <span class="hero-stat-label">오늘 섭취</span>
+              <b id="stat-cal">0</b><i>kcal</i>
+            </div>
+            <div class="hero-stat">
+              <span class="hero-stat-label">목표</span>
+              <b id="stat-target">1,200</b><i>kcal</i>
+            </div>
+            <div class="hero-stat">
+              <span class="hero-stat-label">남은 양</span>
+              <b id="stat-remain">1,200</b><i>kcal</i>
+            </div>
+          </div>
+        </div>
+
+        <!-- 식단 -->
+        <div class="card" id="card-diet-home">
+          <div class="card-header">
+            <div class="card-title">
+              <span class="title-ico">🍽️</span>
+              <span id="diet-card-title">오늘 먹은 식단</span>
+            </div>
+            <span class="card-aside" id="diet-count">0개 · 0kcal</span>
+          </div>
+
+          <div class="section-mini-label">원터치 빠른 추가</div>
+          <div class="chip-scroll">
+            <button type="button" class="chip-btn" data-name="플라이밀 고구마 단백질 쉐이크(45g)" data-cal="148">🍠 플라이밀 148</button>
+            <button type="button" class="chip-btn" data-name="구운계란 2알" data-cal="146">🥚 계란 2알 146</button>
+            <button type="button" class="chip-btn" data-name="아메리카노(Tall)" data-cal="10">☕ 아메리카노 10</button>
+            <button type="button" class="chip-btn" data-name="호박팥차 1잔" data-cal="0">🍵 팥차 0</button>
+            <button type="button" class="chip-btn" data-name="밥 반공기 + 반찬" data-cal="380">🍚 밥 반공기+반찬 380</button>
+            <button type="button" class="chip-btn" data-name="밥 + 찌개 식사" data-cal="550">🍲 밥+찌개 550</button>
+            <button type="button" class="chip-btn" data-name="요즘 그릭요거트 블루베리콩포트(130g)" data-cal="256">🥣 요즘그릭 256</button>
+            <button type="button" class="chip-btn" data-name="코카콜라 1캔(355ml)" data-cal="152">🥤 콜라 152</button>
+          </div>
+
+          <div class="diet-list" id="diet-list-home"></div>
+
+          <form class="add-form" id="form-home" autocomplete="off">
+            <div class="field-grow">
+              <input type="text" id="food-name-home" class="input-text" placeholder="음식 이름 (예: 김치찌개)" inputmode="text">
+              <div class="autocomplete" id="ac-home" role="listbox"></div>
+            </div>
+            <input type="number" id="food-cal-home" class="input-cal" placeholder="kcal" inputmode="numeric">
+            <button type="submit" class="btn-primary">추가</button>
+          </form>
+          <div class="form-hint" id="hint-home"></div>
+        </div>
+
+        <!-- 마운자로 주사 -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><span class="title-ico">💉</span><span>마운자로 주사</span></div>
+            <span class="card-aside">매주 금요일 20:00</span>
+          </div>
+          <button type="button" class="mounjaro-box" id="mounjaro-box">
+            <div class="mounjaro-left">
+              <div class="mounjaro-title" id="mounjaro-title">이번 주 금요일 주사</div>
+              <div class="mounjaro-sub" id="mounjaro-sub">아직 맞기 전 · 터치해서 완료 체크</div>
+            </div>
+            <span class="mounjaro-badge" id="mounjaro-badge">미완료</span>
+          </button>
+        </div>
+
+        <!-- 이번 주 운동 루틴 -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><span class="title-ico">🏊‍♀️</span><span>이번 주 운동 &amp; 루틴</span></div>
+            <span class="card-aside">터치해서 체크</span>
+          </div>
+          <div class="routine-grid" id="routine-grid"></div>
+          <div class="routine-legend">월·수·금 수영 · 화·목·토·일 런닝</div>
+        </div>
+
+        <!-- 뽀야미 톡 -->
+        <div class="prompt-card">
+          <div class="prompt-info">
+            <h3>💬 뽀야미에게 톡으로 남기기</h3>
+            <p>먹은 거나 운동을 톡으로 알려주시면<br>제가 이 화면에 정리해 둘게요.</p>
+          </div>
+          <a class="prompt-btn" href="prompt:오늘%20먹은%20거랑%20운동%20기록할래">기록하기</a>
+        </div>
+
+        <p class="install-hint" id="install-hint">📱 Safari <b>공유 → 홈 화면에 추가</b> 하면 앱처럼 열려요.</p>
+      </section>
+
+      <!-- ═══════════ 달력 / 기록 ═══════════ -->
+      <section class="tab-panel" id="tab-calendar">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><span class="title-ico">📅</span><span>일자별 기록 달력</span></div>
+            <div class="cal-nav">
+              <button type="button" class="cal-nav-btn" id="cal-prev" aria-label="이전 달">◀</button>
+              <span class="cal-month-label" id="cal-month-label">-</span>
+              <button type="button" class="cal-nav-btn" id="cal-next" aria-label="다음 달">▶</button>
+            </div>
+          </div>
+
+          <div class="cal-weekdays">
+            <span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span>
+          </div>
+          <div class="cal-grid" id="cal-grid"></div>
+
+          <div class="cal-legend">
+            <span class="legend-weight">숫자 = 몸무게</span>
+            <span><i class="dot dot-diet"></i>식단</span>
+            <span><i class="dot dot-workout"></i>운동</span>
+            <span><i class="dot dot-shot"></i>주사</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="day-banner" id="selected-day-banner">-</div>
+          <div class="day-summary-row">
+            <div class="day-pill" id="pill-weight">
+              <div class="day-pill-label">⚖️ 몸무게</div>
+              <div class="day-pill-val" id="day-sum-weight">-</div>
+            </div>
+            <button type="button" class="day-pill" id="pill-workout">
+              <div class="day-pill-label" id="day-sum-workout-label">🏃‍♀️ 운동</div>
+              <div class="day-pill-val" id="day-sum-workout">미완료</div>
+            </button>
+            <button type="button" class="day-pill" id="pill-shot">
+              <div class="day-pill-label">💉 주사</div>
+              <div class="day-pill-val" id="day-sum-mounjaro">-</div>
+            </button>
+          </div>
+
+          <div class="day-actions">
+            <form class="mini-form" id="form-day-weight" autocomplete="off">
+              <input type="number" step="0.1" id="day-weight-input" class="input-text" placeholder="이 날 몸무게 (kg)" inputmode="decimal">
+              <button type="submit" class="btn-ghost">기록</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><span class="title-ico">🍽️</span><span id="diet-card-title-cal">식단 기록</span></div>
+            <span class="card-aside" id="diet-count-cal">0개 · 0kcal</span>
+          </div>
+          <div class="diet-list" id="diet-list-cal"></div>
+
+          <form class="add-form" id="form-cal" autocomplete="off">
+            <div class="field-grow">
+              <input type="text" id="food-name-cal" class="input-text" placeholder="음식 이름 (예: 된장찌개)" inputmode="text">
+              <div class="autocomplete" id="ac-cal" role="listbox"></div>
+            </div>
+            <input type="number" id="food-cal-cal" class="input-cal" placeholder="kcal" inputmode="numeric">
+            <button type="submit" class="btn-primary">추가</button>
+          </form>
+          <div class="form-hint" id="hint-cal"></div>
+        </div>
+      </section>
+
+      <!-- ═══════════ 체중 추이 ═══════════ -->
+      <section class="tab-panel" id="tab-weight">
+        <div class="weight-stats">
+          <div class="stat-card">
+            <div class="stat-label">시작</div>
+            <div class="stat-val"><span id="stat-start">-</span><em>kg</em></div>
+            <div class="stat-sub" id="stat-start-date">-</div>
+          </div>
+          <div class="stat-card highlight">
+            <div class="stat-label">현재</div>
+            <div class="stat-val"><span id="stat-now">-</span><em>kg</em></div>
+            <div class="stat-sub" id="stat-now-date">-</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">총 감량</div>
+            <div class="stat-val loss"><span id="stat-loss">-</span><em>kg</em></div>
+            <div class="stat-sub" id="stat-loss-sub">-</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><span class="title-ico">📈</span><span>몸무게 변화 추이</span></div>
+            <span class="card-aside" id="chart-count">최근 0회</span>
+          </div>
+          <div class="chart-box">
+            <div class="chart-tooltip" id="chart-tooltip"></div>
+            <svg id="weight-svg" viewBox="0 0 340 200"></svg>
+          </div>
+          <div class="chart-x" id="chart-x-labels"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><span class="title-ico">✏️</span><span>오늘 몸무게 기록</span></div>
+            <span class="card-aside" id="today-label">-</span>
+          </div>
+          <form class="add-form" id="form-weight" autocomplete="off">
+            <div class="field-grow">
+              <input type="number" step="0.1" id="input-weight" class="input-text" placeholder="새 몸무게 (kg)" inputmode="decimal">
+            </div>
+            <input type="text" id="input-weight-note" class="input-text note-input" placeholder="메모">
+            <button type="submit" class="btn-primary">기록</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><span class="title-ico">🗂️</span><span>기록 목록</span></div>
+            <span class="card-aside" id="record-count">0건</span>
+          </div>
+          <div class="weight-list" id="weight-list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ── 하단 탭 바 ── -->
+  <nav class="tabbar" aria-label="화면 전환">
+    <div class="tabbar-inner">
+      <button type="button" class="tab-btn active" data-tab="home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/>
+        </svg>
+        <span>홈</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="calendar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/>
+          <circle cx="8.5" cy="14" r="1" fill="currentColor" stroke="none"/>
+          <circle cx="12" cy="14" r="1" fill="currentColor" stroke="none"/>
+          <circle cx="15.5" cy="14" r="1" fill="currentColor" stroke="none"/>
+        </svg>
+        <span>달력</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="weight">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 20h18"/><path d="M5 20V13M10 20V8M15 20v-5M20 20V5"/>
+        </svg>
+        <span>체중 추이</span>
+      </button>
+    </div>
+  </nav>
+
+  <script src="foods.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
