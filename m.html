@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Fit Log · 모바일 미리보기</title>
+<style>
+  html, body { margin: 0; background: #EDE7DD; font-family: -apple-system, sans-serif; }
+  .wrap { display: flex; justify-content: center; padding: 20px 0; }
+  .phone { width: 390px; height: 844px; border-radius: 40px; overflow: hidden; background: #FAF7F2;
+           box-shadow: 0 20px 60px rgba(31,25,22,.28); border: 8px solid #1F1916; }
+  iframe { width: 390px; height: 844px; border: 0; background: #FAF7F2; }
+</style>
+</head>
+<body>
+<div class="wrap"><div class="phone"><iframe id="f" src="./index.html?pv=1"></iframe></div></div>
+<script>
+  var p = new URLSearchParams(location.search);
+  document.getElementById('f').addEventListener('load', function () {
+    var d = document.getElementById('f').contentDocument;
+    if (!d) return;
+    if (p.get('tab') === 'calendar') {
+      var b = [].slice.call(d.querySelectorAll('.tab-btn')).filter(function (x) { return x.dataset.tab === 'calendar'; })[0];
+      if (b) b.click();
+      var cell = d.querySelector('.cal-day.today');
+      if (cell) cell.click();
+      setTimeout(function () { var el = d.getElementById('selected-day-banner'); if (el) el.scrollIntoView({ block: 'start' }); }, 200);
+      return;
+    }
+    var target = p.get('scroll') === 'diet' ? 'card-diet-home' : 'card-workout-home';
+    setTimeout(function () { var el = d.getElementById(target); if (el) el.scrollIntoView({ block: 'center' }); }, 200);
+  });
+</script>
+</body>
+</html>
