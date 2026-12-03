@@ -1352,7 +1352,7 @@ body {
                    placeholder="목표 kcal" inputmode="numeric" aria-label="하루 목표 칼로리">
             <button type="submit" class="btn-primary">시작</button>
           </form>
-          <div class="form-hint" id="hint-setup">예: 70.5 kg · 하루 1,500 kcal — 비워 두면 그대로 시작해요</div>
+          <div class="form-hint" id="hint-setup">예: 70.5 kg · 하루 1,500 kcal — 지금 안 넣어도 나중에 바꿀 수 있어요</div>
         </div>
 
         <!-- 히어로: 링 게이지 + 체중 -->
@@ -1459,6 +1459,20 @@ body {
           </div>
           <div class="routine-grid" id="routine-grid"></div>
           <div class="routine-legend">요일을 눌러 운동 완료를 체크하세요</div>
+        </div>
+
+        <!-- 목표 칼로리 설정 -->
+        <div class="card span-2">
+          <div class="card-header">
+            <div class="card-title"><span class="title-ico">🎯</span><span>하루 목표 칼로리</span></div>
+            <span class="card-aside" id="target-aside">1,500 kcal</span>
+          </div>
+          <form class="add-form" id="form-target" autocomplete="off">
+            <input type="number" id="target-input" class="input-cal" min="600" max="6000"
+                   placeholder="목표 kcal" inputmode="numeric" aria-label="하루 목표 칼로리">
+            <button type="submit" class="btn-primary">저장</button>
+          </form>
+          <div class="form-hint" id="hint-target">목표를 바꾸면 게이지와 남은 양이 바로 다시 계산돼요.</div>
         </div>
 
       </section>
@@ -2131,6 +2145,8 @@ const POPULAR_FOODS = [
 
     $('stat-cal').textContent = cal.toLocaleString('ko-KR');
     $('stat-target').textContent = TARGET_CAL.toLocaleString('ko-KR');
+    const aside = $('target-aside');
+    if (aside) aside.textContent = TARGET_CAL.toLocaleString('ko-KR') + ' kcal';
     $('stat-remain').textContent = Math.abs(TARGET_CAL - cal).toLocaleString('ko-KR');
     $('stat-remain-label').textContent = over ? '초과' : '남은 양';
     $('stat-remain').style.color = over ? '#B45309' : '';
@@ -2919,6 +2935,17 @@ const POPULAR_FOODS = [
     upsertWeight(selectedDate, val, '');
     input.value = '';
     refreshAll();
+  });
+
+  $('form-target').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const t = parseInt($('target-input').value, 10);
+    if (isNaN(t) || t < 600 || t > 6000) { $('target-input').focus(); return; }
+    TARGET_CAL = t;
+    try { localStorage.setItem('mfl_target_cal', String(t)); } catch (err) { /* 무시 */ }
+    $('target-input').value = '';
+    refreshAll();
+    setHint($('hint-target'), `✓ 하루 목표를 ${t.toLocaleString('ko-KR')}kcal로 바꿨어요.`, true);
   });
 
   $('form-setup').addEventListener('submit', (e) => {
