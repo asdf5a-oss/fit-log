@@ -16,7 +16,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..700;1,6..96,400..700&display=swap" rel="stylesheet">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="application-name" content="My Fit Log">
-  <meta name="description" content="몸무게·식단·운동·마운자로 주사를 한 화면에서 기록하는 원희의 다이어트 로그">
+  <meta name="description" content="몸무게·식단·운동을 한 화면에서 가볍게 기록하는 다이어트 로그">
   <style>
 /* ─────────────────────────────────────────────
    마이핏로그 — 모바일 앱 스타일
@@ -1309,6 +1309,14 @@ body {
   .weight-stats { margin-bottom: 0; }
 }
 
+.setup-desc {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-2);
+  margin: -2px 0 12px;
+  word-break: keep-all;
+}
+
   </style>
 </head>
 <body>
@@ -1330,6 +1338,22 @@ body {
     <main>
       <!-- ═══════════ 홈 / 오늘 ═══════════ -->
       <section class="tab-panel active" id="tab-home">
+
+        <!-- 첫 실행: 시작 체중·목표 칼로리 -->
+        <div class="card span-2" id="setup-card" style="display:none">
+          <div class="card-header">
+            <div class="card-title"><span class="title-ico">✨</span><span>먼저 두 가지만 알려 주세요</span></div>
+          </div>
+          <p class="setup-desc">오늘 체중과 하루 목표 칼로리를 넣으면 바로 기록이 시작돼요. 나중에 언제든 바꿀 수 있어요.</p>
+          <form class="add-form" id="form-setup" autocomplete="off">
+            <input type="number" id="setup-weight" class="input-cal" step="0.1" min="20" max="300"
+                   placeholder="체중 kg" inputmode="decimal" aria-label="오늘 체중(kg)">
+            <input type="number" id="setup-target" class="input-cal" min="600" max="6000"
+                   placeholder="목표 kcal" inputmode="numeric" aria-label="하루 목표 칼로리">
+            <button type="submit" class="btn-primary">시작</button>
+          </form>
+          <div class="form-hint" id="hint-setup">예: 70.5 kg · 하루 1,500 kcal — 비워 두면 그대로 시작해요</div>
+        </div>
 
         <!-- 히어로: 링 게이지 + 체중 -->
         <div class="hero-card span-2">
@@ -1409,11 +1433,11 @@ body {
             <input type="number" id="food-cal-home" class="input-cal" placeholder="kcal" inputmode="numeric">
             <button type="submit" class="btn-primary">추가</button>
           </form>
-          <div class="form-hint" id="hint-home">249종 사전에서 바로 찾고, 없으면 내장 사전로 확인해요.</div>
+          <div class="form-hint" id="hint-home">250여 종 사전에서 바로 찾아 칼로리를 채워 드려요. 없으면 직접 입력할 수 있어요.</div>
         </div>
 
-        <!-- 마운자로 주사 -->
-        <div class="card">
+        <!-- 주사 체크(개인용) — 공용 버전에서는 숨김 -->
+        <div class="card" id="card-mounjaro" style="display:none">
           <div class="card-header">
             <div class="card-title"><span class="title-ico">💉</span><span>마운자로 주사</span></div>
             <span class="card-aside">매주 금요일 20:00</span>
@@ -1434,17 +1458,9 @@ body {
             <span class="card-aside">터치해서 체크</span>
           </div>
           <div class="routine-grid" id="routine-grid"></div>
-          <div class="routine-legend">월·수·금 수영 · 화·목·토·일 런닝</div>
+          <div class="routine-legend">요일을 눌러 운동 완료를 체크하세요</div>
         </div>
 
-        <!-- 뽀야미 톡 -->
-        <div class="prompt-card span-2">
-          <div class="prompt-info">
-            <h3>💬 뽀야미에게 톡으로 알리기</h3>
-            <p>오늘 먹은 거나 운동을 알려주시면<br>제가 이 화면에 정리해 둘게요.</p>
-          </div>
-          <a class="prompt-btn" href="prompt:핏로그에 오늘 먹은 거랑 운동 기록해줘">알리기</a>
-        </div>
       </section>
 
       <!-- ═══════════ 달력 / 기록 ═══════════ -->
@@ -1483,7 +1499,7 @@ body {
               <div class="day-pill-label" id="day-sum-workout-label">🏃‍♀️ 운동</div>
               <div class="day-pill-val" id="day-sum-workout">미완료</div>
             </button>
-            <button type="button" class="day-pill" id="pill-shot">
+            <button type="button" class="day-pill" id="pill-shot" style="display:none">
               <div class="day-pill-label">💉 주사</div>
               <div class="day-pill-val" id="day-sum-mounjaro">-</div>
             </button>
@@ -1910,40 +1926,22 @@ const POPULAR_FOODS = [
 (function () {
   'use strict';
 
-  const TARGET_CAL = 1200;
+  function readTargetCal() {
+    try {
+      const v = parseInt(localStorage.getItem('mfl_target_cal'), 10);
+      if (v >= 600 && v <= 6000) return v;
+    } catch (e) { /* 저장소를 쓸 수 없는 환경 */ }
+    return 1500;
+  }
+  let TARGET_CAL = readTargetCal();
   const RING_LEN = 2 * Math.PI * 56;
   
   /* ── 기본 데이터 (기존 미니앱 기록 그대로) ── */
-  const DEFAULT_WEIGHTS = [
-    { date: '09/24', fullDate: '2026-09-24', weight: 84.7, note: '시작 (추석 전날)' },
-    { date: '11/24', fullDate: '2026-11-24', weight: 70.8, note: '기록' },
-    { date: '11/27', fullDate: '2026-11-27', weight: 71.0, note: '수영 후' },
-    { date: '12/02', fullDate: '2026-12-02', weight: 70.1, note: '수영 후 (-0.5kg)' },
-    { date: '12/03', fullDate: '2026-12-03', weight: 69.4, note: '아침 (-0.7kg) · 60kg대' }
-  ];
+  const DEFAULT_WEIGHTS = [];
 
-  const DEFAULT_DIET = {
-    '2026-12-03': [
-      { id: 1, name: '아메리카노 1잔', cal: 10 },
-      { id: 2, name: '락토핏 골드 3포', cal: 30 },
-      { id: 3, name: '가농 구운계란 2알', cal: 146 },
-      { id: 4, name: '플라이밀 고구마 단백질 쉐이크(45g)', cal: 148 },
-      { id: 5, name: '요즘 그릭요거트 블루베리콩포트(130g)', cal: 256 }
-    ],
-    '2026-12-02': [
-      { id: 1, name: '플라이밀 고구마 단백질 쉐이크', cal: 150 },
-      { id: 2, name: '아메리카노 1잔', cal: 10 },
-      { id: 3, name: '햄버거 1개', cal: 650 },
-      { id: 4, name: '일반 콜라 1잔', cal: 140 }
-    ]
-  };
+  const DEFAULT_DIET = {};
 
-  const DEFAULT_WORKOUTS = {
-    '2026-11-27': { type: '수영', done: true },
-    '2026-11-30': { type: '수영', done: true },
-    '2026-12-01': { type: '런닝', done: true },
-    '2026-12-02': { type: '수영', done: true }
-  };
+  const DEFAULT_WORKOUTS = {};
 
   /* ── 날짜 유틸 ── */
   const DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
@@ -2034,9 +2032,8 @@ const POPULAR_FOODS = [
   }
 
   /* ── 운동 (workout_YYYY-MM-DD + 기존 routine_YYYY_wNN) ── */
-  function workoutType(dateKey) {
-    const dow = parseKey(dateKey).getDay();
-    return (dow === 1 || dow === 3 || dow === 5) ? '수영' : '런닝';
+  function workoutType() {
+    return '운동';
   }
 
   function legacyRoutineDone(dateKey) {
@@ -2112,8 +2109,7 @@ const POPULAR_FOODS = [
     $('today-date-text').textContent =
       `${TODAY.getFullYear()}년 ${TODAY.getMonth() + 1}월 ${TODAY.getDate()}일 ${DAY_NAMES[TODAY.getDay()]}요일`;
     const dow = TODAY.getDay();
-    const isSwim = dow === 1 || dow === 3 || dow === 5;
-    $('badge-routine').textContent = isSwim ? '🏊‍♀️ 수영 데이' : '🏃‍♀️ 런닝 데이';
+    $('badge-routine').textContent = '오늘';
   }
 
   /* ═════════════ 홈 히어로 ═════════════ */
@@ -2310,7 +2306,7 @@ const POPULAR_FOODS = [
     function fillFromApi(q, data) {
       calInput.value = data.kcal;
       const unit = data.unit || '1회 제공량';
-      const src = data.source || '내장 사전';
+      const src = data.source || '실시간 영양 DB';
       setHint(hint, `✓ ${q} · ${unit} 기준 ${data.kcal}kcal (${src}) — 수정 가능`, true);
     }
 
@@ -2474,12 +2470,12 @@ const POPULAR_FOODS = [
           calText = String(exact.c);
           note = `✓ ${exact.n} · ${exact.u} 기준 ${exact.c}kcal 로 기록했어요`;
         } else {
-          setHint(hintEl, `'${name}' 내장 사전에서 확인 중…`, false);
+          setHint(hintEl, `'${name}' 실시간 영양 DB에서 확인 중…`, false);
           let data = null;
           try { data = await apiLookup(name); } catch (err) { data = null; }
           if (data && data.ok && data.kcal !== undefined) {
             calText = String(data.kcal);
-            note = `✓ ${data.unit || '1회 제공량'} 기준 ${data.kcal}kcal (${data.source || '내장 사전'}) 로 기록했어요`;
+            note = `✓ ${data.unit || '1회 제공량'} 기준 ${data.kcal}kcal (${data.source || '실시간 영양 DB'}) 로 기록했어요`;
           } else {
             setHint(hintEl, '칼로리를 함께 입력해 주세요. (음식 이름을 고르면 자동으로 채워져요)', false);
             calEl.focus();
@@ -2569,7 +2565,7 @@ const POPULAR_FOODS = [
 
       const sub = document.createElement('div');
       sub.className = 'routine-day-sub';
-      sub.textContent = w.done ? '완료' : (d.getDay() === 5 ? '수영·주사' : w.type);
+      sub.textContent = w.done ? '완료' : w.type;
 
       btn.appendChild(name);
       btn.appendChild(icon);
@@ -2848,6 +2844,7 @@ const POPULAR_FOODS = [
 
   /* ═════════════ 전체 갱신 ═════════════ */
   function refreshAll() {
+    renderSetup();
     renderHero();
     renderDiet();
     renderMounjaro();
@@ -2857,6 +2854,12 @@ const POPULAR_FOODS = [
     renderWeightStats();
     renderWeightChart();
     renderWeightList();
+  }
+
+  function renderSetup() {
+    const card = $('setup-card');
+    if (!card) return;
+    card.style.display = weights.length === 0 ? '' : 'none';
   }
 
   /* ═════════════ 이벤트 연결 ═════════════ */
@@ -2916,6 +2919,19 @@ const POPULAR_FOODS = [
     upsertWeight(selectedDate, val, '');
     input.value = '';
     refreshAll();
+  });
+
+  $('form-setup').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const w = parseFloat($('setup-weight').value);
+    const t = parseInt($('setup-target').value, 10);
+    if (!isNaN(w) && w > 0) upsertWeight(TODAY_KEY, w, '시작');
+    if (!isNaN(t) && t >= 600 && t <= 6000) {
+      TARGET_CAL = t;
+      try { localStorage.setItem('mfl_target_cal', String(t)); } catch (err) { /* 무시 */ }
+    }
+    refreshAll();
+    setHint($('hint-setup'), '✓ 시작! 오늘 먹은 음식부터 기록해 보세요.', true);
   });
 
   $('form-weight').addEventListener('submit', (e) => {

@@ -1,7 +1,7 @@
 {
   "name": "My Fit Log",
   "short_name": "My Fit Log",
-  "description": "몸무게·식단·운동·마운자로 주사를 한 화면에서 기록하는 다이어트 로그",
+  "description": "몸무게·식단·운동을 한 화면에서 가볍게 기록하는 다이어트 로그",
   "lang": "ko",
   "start_url": "./",
   "scope": "./",
