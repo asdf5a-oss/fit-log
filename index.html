@@ -2956,6 +2956,13 @@ const POPULAR_FOODS = [
   renderHeader();
   refreshAll();
 
+  /* 홈 화면에 추가(설치형 앱) 요건: 서비스 워커 등록 */
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+
   /* 탭으로 돌아왔을 때 최신 값으로 다시 그림 */
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') refreshAll();
