@@ -1317,6 +1317,75 @@ body {
   word-break: keep-all;
 }
 
+/* ── 원터치 빠른 추가: 여러 줄 칩 (카드 밖으로 넘치지 않게) ── */
+.chip-scroll {
+  display: flex;
+  flex-wrap: wrap;
+  overflow: visible;
+  gap: 6px;
+  padding: 2px 2px 8px 2px;
+}
+
+.chip-btn {
+  font-size: 11px;
+  padding: 7px 10px;
+}
+
+/* ── 날짜별 운동 체크 ── */
+.wk-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0;
+}
+
+.wk-chip {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #4B3F63;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(181, 148, 107, 0.5);
+  border-radius: 999px;
+  padding: 7px 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: transform 0.12s ease, background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.wk-chip:active { transform: scale(0.95); }
+
+.wk-chip.on {
+  color: #FBF6EC;
+  background: linear-gradient(140deg, #8C6D46 0%, #2D241E 100%);
+  border-color: rgba(45, 36, 30, 0.9);
+  box-shadow: 0 5px 12px rgba(45, 36, 30, 0.22);
+}
+
+.wk-ico { font-size: 12.5px; line-height: 1; }
+
+.wk-custom-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  align-items: center;
+}
+
+.wk-custom-row .input-text { flex: 1; min-width: 0; }
+
+.wk-day-label { margin-top: 14px; }
+
+.wk-empty {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #9A8F84;
+  padding: 2px 2px 4px;
+}
+
   </style>
 </head>
 <body>
@@ -1418,6 +1487,14 @@ body {
             <button type="button" class="chip-btn" data-name="아메리카노(Tall)" data-cal="10">☕ 아메리카노 10</button>
             <button type="button" class="chip-btn" data-name="호박팥차 1잔" data-cal="0">🍵 팥차 0</button>
             <button type="button" class="chip-btn" data-name="밥 반공기 + 반찬" data-cal="380">🍚 밥 반공기+반찬 380</button>
+            <button type="button" class="chip-btn" data-name="삶은 계란 1알" data-cal="77">🥚 삶은계란 77</button>
+            <button type="button" class="chip-btn" data-name="계란후라이 1알" data-cal="101">🍳 계란후라이 101</button>
+            <button type="button" class="chip-btn" data-name="귤 1개" data-cal="40">🍊 귤 40</button>
+            <button type="button" class="chip-btn" data-name="찐고구마 1개(중간 150g)" data-cal="195">🍠 고구마 195</button>
+            <button type="button" class="chip-btn" data-name="카페라떼 1잔" data-cal="180">☕ 카페라떼 180</button>
+            <button type="button" class="chip-btn" data-name="흰쌀밥 1공기(210g)" data-cal="310">🍚 흰쌀밥 310</button>
+            <button type="button" class="chip-btn" data-name="참치캔 1캔(150g·기름)" data-cal="315">🐟 참치캔 315</button>
+            <button type="button" class="chip-btn" data-name="고추장 참기름 1큰술씩" data-cal="166">🌶️ 고추장+참기름 166</button>
             <button type="button" class="chip-btn" data-name="밥 + 찌개 식사" data-cal="550">🍲 밥+찌개 550</button>
             <button type="button" class="chip-btn" data-name="요즘 그릭요거트 블루베리콩포트(130g)" data-cal="256">🥣 요즘그릭 256</button>
             <button type="button" class="chip-btn" data-name="코카콜라 1캔(355ml)" data-cal="152">🥤 콜라 152</button>
@@ -1475,6 +1552,20 @@ body {
           <div class="form-hint" id="hint-target">목표를 바꾸면 게이지와 남은 양이 바로 다시 계산돼요.</div>
         </div>
 
+        <!-- 오늘 한 운동 체크 -->
+        <div class="card span-2" id="card-workout-home">
+          <div class="card-header">
+            <div class="card-title"><span class="title-ico">✅</span><span>오늘 한 운동</span></div>
+            <span class="card-aside" id="wk-count-home">아직 없음</span>
+          </div>
+          <div class="wk-grid" id="wk-grid-home"></div>
+          <form class="wk-custom-row" id="form-wk-home" autocomplete="off">
+            <input type="text" id="wk-custom-home" class="input-text" placeholder="직접 입력 (예: 배드민턴 1시간)" maxlength="30" inputmode="text" enterkeyhint="done">
+            <button type="submit" class="btn-primary">추가</button>
+          </form>
+          <div class="form-hint" id="hint-wk-home">여러 개를 한 번에 체크할 수 있어요. 오늘 날짜로 저장돼요.</div>
+        </div>'
+
       </section>
 
       <!-- ═══════════ 달력 / 기록 ═══════════ -->
@@ -1525,6 +1616,13 @@ body {
               <button type="submit" class="btn-ghost">기록</button>
             </form>
           </div>
+
+          <div class="wk-grid" id="wk-grid-cal"></div>
+          <form class="wk-custom-row" id="form-wk-cal" autocomplete="off">
+            <input type="text" id="wk-custom-cal" class="input-text" placeholder="이 날 운동 직접 입력" maxlength="30" inputmode="text" enterkeyhint="done">
+            <button type="submit" class="btn-primary">추가</button>
+          </form>
+          <div class="form-hint" id="hint-wk-cal">날짜를 눌러 그날 한 운동을 체크하세요.</div>
         </div>
 
         <div class="card">
@@ -1734,6 +1832,7 @@ const FOOD_DB = [
   { n: "콩나물무침", c: 35, u: "1접시(70g)", k: "콩나물 무침", cat: "반찬" },
   { n: "시금치나물", c: 40, u: "1접시(70g)", k: "시금치 나물", cat: "반찬" },
   { n: "멸치볶음", c: 80, u: "1접시(30g)", k: "멸치볶음", cat: "반찬" },
+  { n: "고추장 참기름(1큰술씩)", c: 166, u: "고추장 15g + 참기름 15g", k: "고추장 참기름 비빔 양념 비빔밥", cat: "반찬" },
   { n: "진미채볶음", c: 90, u: "1접시(30g)", k: "진미채 오징어채", cat: "반찬" },
   { n: "어묵볶음", c: 90, u: "1접시(50g)", k: "어묵볶음", cat: "반찬" },
   { n: "감자조림", c: 90, u: "1접시(80g)", k: "감자조림", cat: "반찬" },
@@ -1767,6 +1866,7 @@ const FOOD_DB = [
   { n: "족발", c: 210, u: "100g", k: "족발", cat: "단백질" },
   { n: "보쌈", c: 250, u: "100g", k: "보쌈 수육", cat: "단백질" },
   { n: "삶은 계란", c: 77, u: "1알(50g)", k: "계란 달걀 삶은", cat: "단백질" },
+  { n: "계란후라이", c: 101, u: "1알(50g)", k: "계란후라이 달걀후라이 계란프라이 달걀프라이 에그프라이", cat: "단백질" },
   { n: "구운 계란", c: 73, u: "1알(50g)", k: "구운계란 계란 달걀", cat: "단백질" },
   { n: "구운계란 2알", c: 146, u: "2알(100g)", k: "구운계란 두알", cat: "단백질" },
   { n: "계란 흰자", c: 17, u: "1알(30g)", k: "흰자 계란", cat: "단백질" },
@@ -1777,8 +1877,10 @@ const FOOD_DB = [
   { n: "연어", c: 200, u: "100g", k: "연어", cat: "단백질" },
   { n: "연어 스테이크", c: 300, u: "1조각(150g)", k: "연어 스테이크", cat: "단백질" },
   { n: "고등어구이", c: 230, u: "100g", k: "고등어 구이", cat: "단백질" },
-  { n: "참치캔(기름)", c: 190, u: "1캔(100g)", k: "참치캔 참치 기름", cat: "단백질" },
-  { n: "참치캔(물)", c: 110, u: "1캔(100g)", k: "참치캔 참치 물", cat: "단백질" },
+  { n: "참치캔(기름)", c: 210, u: "100g", k: "참치캔 참치 기름", cat: "단백질" },
+  { n: "참치캔(물)", c: 70, u: "100g", k: "참치캔 참치 물", cat: "단백질" },
+  { n: "참치캔 1캔(150g·기름)", c: 315, u: "1캔(150g)", k: "참치캔 한캔 참치 기름 캔", cat: "단백질" },
+  { n: "참치캔 1캔(150g·물)", c: 105, u: "1캔(150g)", k: "참치캔 한캔 참치 물 캔", cat: "단백질" },
   { n: "새우", c: 90, u: "100g", k: "새우", cat: "단백질" },
   { n: "오징어", c: 80, u: "100g", k: "오징어", cat: "단백질" },
   { n: "조개", c: 60, u: "100g", k: "조개", cat: "단백질" },
@@ -1828,6 +1930,7 @@ const FOOD_DB = [
   { n: "당근", c: 41, u: "100g", k: "당근", cat: "채소" },
   { n: "단호박", c: 70, u: "100g", k: "단호박", cat: "채소" },
   { n: "찐고구마", c: 170, u: "1개(130g)", k: "고구마 찐고구마", cat: "채소" },
+  { n: "찐고구마 1개(중간·150g)", c: 195, u: "1개(150g)", k: "고구마 찐고구마 중간 크기", cat: "채소" },
   { n: "군고구마", c: 190, u: "1개(150g)", k: "군고구마 고구마", cat: "채소" },
   { n: "삶은 감자", c: 120, u: "1개(150g)", k: "감자 삶은감자", cat: "채소" },
   { n: "고구마", c: 130, u: "100g", k: "고구마", cat: "채소" },
@@ -1950,6 +2053,19 @@ const POPULAR_FOODS = [
   let TARGET_CAL = readTargetCal();
   const RING_LEN = 2 * Math.PI * 56;
   
+  /* ── 운동 체크 목록 (기본) ── */
+  const WORKOUT_KINDS = [
+    { icon: '🏊‍♀️', name: '수영' },
+    { icon: '🏃‍♀️', name: '런닝' },
+    { icon: '⛰️', name: '등산' },
+    { icon: '🏋️', name: '헬스' },
+    { icon: '🚶‍♀️', name: '걷기' },
+    { icon: '🧘‍♀️', name: '요가·필라테스' },
+    { icon: '🚴‍♀️', name: '자전거' },
+    { icon: '🔥', name: '홈트' }
+  ];
+  const WK_KEY = 'workout_kinds_';
+
   /* ── 기본 데이터 (기존 미니앱 기록 그대로) ── */
   const DEFAULT_WEIGHTS = [];
 
@@ -2067,7 +2183,8 @@ const POPULAR_FOODS = [
     store.set(key, arr);
   }
 
-  function getWorkout(dateKey) {
+  /* 기존 단일 운동(workout_YYYY-MM-DD / routine_YYYY_wNN) — 호환용 */
+  function legacyWorkout(dateKey) {
     const saved = store.get('workout_' + dateKey, null);
     if (saved && typeof saved === 'object') {
       return { type: saved.type || workoutType(dateKey), done: !!saved.done };
@@ -2076,9 +2193,71 @@ const POPULAR_FOODS = [
     return { type: workoutType(dateKey), done: legacyRoutineDone(dateKey) === true };
   }
 
+  /* ── 날짜별 운동 종목 체크 (workout_kinds_YYYY-MM-DD) ── */
+  function rawExercises(dateKey) {
+    const saved = store.get(WK_KEY + dateKey, null);
+    if (!Array.isArray(saved)) return null;
+    return saved.filter(n => typeof n === 'string' && n.trim() !== '');
+  }
+
+  function getExercises(dateKey) {
+    const raw = rawExercises(dateKey);
+    if (raw) return raw.slice();
+    const legacy = legacyWorkout(dateKey);
+    return legacy.done ? [legacy.type] : [];
+  }
+
+  function saveExercises(dateKey, list) {
+    const clean = [];
+    list.forEach(n => {
+      const t = String(n || '').trim();
+      if (t && clean.indexOf(t) === -1) clean.push(t);
+    });
+    store.set(WK_KEY + dateKey, clean);
+    const base = legacyWorkout(dateKey);
+    store.set('workout_' + dateKey, {
+      type: clean[0] || base.type || workoutType(dateKey),
+      done: clean.length > 0
+    });
+    writeLegacyRoutine(dateKey, clean.length > 0);
+  }
+
+  function toggleExercise(dateKey, name) {
+    const list = getExercises(dateKey);
+    const i = list.indexOf(name);
+    if (i >= 0) list.splice(i, 1); else list.push(name);
+    saveExercises(dateKey, list);
+  }
+
+  function addCustomExercise(dateKey, raw, hintEl) {
+    const name = String(raw || '').replace(/\s+/g, ' ').trim();
+    if (!name) return false;
+    const list = getExercises(dateKey);
+    if (list.indexOf(name) === -1) list.push(name);
+    saveExercises(dateKey, list);
+    refreshAll();
+    if (hintEl) setHint(hintEl, `✓ ${name} 추가`, true);
+    return true;
+  }
+
+  function iconOf(name) {
+    const k = WORKOUT_KINDS.find(x => x.name === name);
+    return k ? k.icon : '🏅';
+  }
+
+  function getWorkout(dateKey) {
+    const raw = rawExercises(dateKey);
+    if (raw) return { type: raw[0] || workoutType(dateKey), done: raw.length > 0 };
+    return legacyWorkout(dateKey);
+  }
+
   function saveWorkout(dateKey, obj) {
-    store.set('workout_' + dateKey, obj);
-    writeLegacyRoutine(dateKey, obj.done);
+    const list = getExercises(dateKey);
+    const name = obj.type || workoutType(dateKey);
+    const i = list.indexOf(name);
+    if (obj.done && i === -1) list.push(name);
+    if (!obj.done && i >= 0) list.splice(i, 1);
+    saveExercises(dateKey, list);
   }
 
   /* ── 마운자로 주사 (mounjaro_YYYY-MM-DD + 기존 mounjaro_YYYY_wNN) ── */
@@ -2596,6 +2775,50 @@ const POPULAR_FOODS = [
     });
   }
 
+  /* ═════════════ 운동 체크 ═════════════ */
+  function renderWorkoutChips(gridId, dateKey, hintId) {
+    const grid = $(gridId);
+    if (!grid) return;
+    const list = getExercises(dateKey);
+    const names = WORKOUT_KINDS.map(k => k.name);
+    list.forEach(n => { if (names.indexOf(n) === -1) names.push(n); });
+    grid.innerHTML = '';
+
+    names.forEach(n => {
+      const on = list.indexOf(n) >= 0;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'wk-chip' + (on ? ' on' : '');
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.setAttribute('aria-label', `${n} ${on ? '체크됨' : '체크 안 됨'}`);
+
+      const ico = document.createElement('span');
+      ico.className = 'wk-ico';
+      ico.setAttribute('aria-hidden', 'true');
+      ico.textContent = iconOf(n);
+      btn.appendChild(ico);
+      btn.appendChild(document.createTextNode(n));
+
+      btn.addEventListener('click', () => {
+        toggleExercise(dateKey, n);
+        refreshAll();
+        const hint = hintId ? $(hintId) : null;
+        if (hint) {
+          const nowOn = getExercises(dateKey).indexOf(n) >= 0;
+          setHint(hint, nowOn ? `✓ ${n} 체크` : `${n} 해제`, true);
+        }
+      });
+      grid.appendChild(btn);
+    });
+  }
+
+  function renderWorkout() {
+    renderWorkoutChips('wk-grid-home', TODAY_KEY, 'hint-wk-home');
+    renderWorkoutChips('wk-grid-cal', selectedDate, 'hint-wk-cal');
+    const home = getExercises(TODAY_KEY);
+    $('wk-count-home').textContent = home.length ? `${home.length}종 체크` : '아직 없음';
+  }
+
   /* ═════════════ 달력 ═════════════ */
   function renderCalendar() {
     $('cal-month-label').textContent = `${viewYear}년 ${viewMonth}월`;
@@ -2652,6 +2875,7 @@ const POPULAR_FOODS = [
           renderCalendar();
           renderDaySummary();
           renderDiet();
+          renderWorkout();
         });
       }
 
@@ -2671,8 +2895,14 @@ const POPULAR_FOODS = [
     $('day-sum-weight').textContent = wRec ? `${Number(wRec.weight).toFixed(1)}kg` : '미기록';
 
     const w = getWorkout(selectedDate);
-    $('day-sum-workout-label').textContent = w.type === '수영' ? '🏊‍♀️ 수영' : '🏃‍♀️ 런닝';
-    $('day-sum-workout').textContent = w.done ? '완료 ✓' : '미완료';
+    const ex = getExercises(selectedDate);
+    if (ex.length === 0) {
+      $('day-sum-workout-label').textContent = '🏃‍♀️ 운동';
+      $('day-sum-workout').textContent = '미완료';
+    } else {
+      $('day-sum-workout-label').textContent = `${iconOf(ex[0])} ${ex[0]}`;
+      $('day-sum-workout').textContent = ex.length === 1 ? '완료 ✓' : `${ex.length}종 체크`;
+    }
     $('pill-workout').classList.toggle('done', w.done);
 
     const shot = getShot(selectedDate);
@@ -2865,6 +3095,7 @@ const POPULAR_FOODS = [
     renderDiet();
     renderMounjaro();
     renderRoutine();
+    renderWorkout();
     renderCalendar();
     renderDaySummary();
     renderWeightStats();
@@ -2925,6 +3156,18 @@ const POPULAR_FOODS = [
       : null;
     saveShot(selectedDate, shot);
     refreshAll();
+  });
+
+  $('form-wk-home').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('wk-custom-home');
+    if (addCustomExercise(TODAY_KEY, input.value, $('hint-wk-home'))) input.value = '';
+  });
+
+  $('form-wk-cal').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('wk-custom-cal');
+    if (addCustomExercise(selectedDate, input.value, $('hint-wk-cal'))) input.value = '';
   });
 
   $('form-day-weight').addEventListener('submit', (e) => {
