@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>네이버 블로그 자동 발행 브리지</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="head">
+    <div class="brand">
+      <img src="icons/icon48.png" alt="" width="26" height="26" />
+      <div>
+        <h1>블로그 브리지</h1>
+        <p class="sub">GitHub에 올린 글을 네이버 블로그로</p>
+      </div>
+    </div>
+    <span id="badge" class="badge idle">대기</span>
+  </header>
+
+  <section id="statusCard" class="card status">
+    <p id="statusMessage" class="status-msg">상태를 불러오는 중…</p>
+    <p id="statusTime" class="muted">—</p>
+  </section>
+
+  <section class="card rows">
+    <div class="row"><span>마지막 확인</span><b id="lastCheck">—</b></div>
+    <div class="row"><span>대기열</span><b id="queueInfo">—</b></div>
+    <div class="row"><span>처리한 글</span><b id="processedInfo">0건</b></div>
+  </section>
+
+  <section id="lastBox" class="card last hidden">
+    <p class="label">마지막 결과</p>
+    <p id="lastTitle" class="last-title">—</p>
+    <a id="lastLink" class="link hidden" href="#" target="_blank" rel="noopener">글 열어보기 ↗</a>
+  </section>
+
+  <section id="failedBox" class="card failed hidden">
+    <p class="label warn">멈춘 글</p>
+    <ul id="failedList" class="list"></ul>
+  </section>
+
+  <section id="pendingBox" class="card pending hidden">
+    <p class="label">대기 중인 글</p>
+    <ul id="pendingList" class="list"></ul>
+  </section>
+
+  <div class="actions">
+    <button id="btnCheck" class="btn primary">지금 바로 확인 및 실행</button>
+    <div class="actions-row">
+      <button id="btnTest" class="btn soft">임시저장 테스트</button>
+      <button id="btnReset" class="btn ghost">처리 기록 초기화</button>
+    </div>
+  </div>
+
+  <section class="card settings">
+    <label class="label" for="blogId">블로그 아이디</label>
+    <div class="input-row">
+      <input id="blogId" type="text" spellcheck="false" placeholder="asdf5a" />
+      <button id="btnSaveId" class="btn mini">저장</button>
+    </div>
+    <p class="muted small">blog.naver.com/<b id="blogIdPreview">asdf5a</b> 로 발행합니다.</p>
+
+    <label class="label repo-label" for="repo">글을 받아오는 GitHub 저장소</label>
+    <div class="input-row">
+      <input id="repo" type="text" spellcheck="false" placeholder="asdf5a-oss/fit-log" />
+    </div>
+  </section>
+
+  <details class="card logs">
+    <summary>최근 기록</summary>
+    <ul id="logList" class="list small-list"></ul>
+  </details>
+
+  <footer class="foot">
+    <a id="linkQueue" href="https://github.com/asdf5a-oss/fit-log/blob/main/naver-blog-bridge/queue/pending.json" target="_blank" rel="noopener">대기열 파일</a>
+    <span class="dot">·</span>
+    <a id="linkRepo" href="https://github.com/asdf5a-oss/fit-log/tree/main/naver-blog-bridge" target="_blank" rel="noopener">저장소</a>
+    <span class="dot">·</span>
+    <a id="linkGuide" href="https://github.com/asdf5a-oss/fit-log/tree/main/naver-blog-bridge#readme" target="_blank" rel="noopener">사용 안내</a>
+  </footer>
+
+  <p class="foot-note">크롬이 켜져 있고 네이버에 로그인되어 있을 때만 발행됩니다.</p>
+
+  <script src="popup.js"></script>
+</body>
+</html>
