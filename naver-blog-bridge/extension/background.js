@@ -6,6 +6,8 @@
  *  2) 아직 처리하지 않은 글이 있으면 네이버 글쓰기 탭을 열고 content.js 에게 넘김
  *  3) 로그인 화면이 뜨면 탭을 앞으로 띄우고 "네이버 로그인 필요" 상태 표시
  *  4) 발행이 끝나면 처리 기록에 남기고 다시 같은 글을 올리지 않음
+ *  5) v2.0.0 — chrome.debugger(DevTools Protocol)로 "진짜 마우스 클릭·키보드 입력"을
+ *     대신 해 줌. (스마트에디터 ONE 이 합성 이벤트를 무시하기 때문)
  * ===================================================================== */
 'use strict';
 
@@ -95,6 +97,201 @@ async function notify(title, message) {
   } catch (e) { /* 알림 권한이 없어도 작업은 계속 */ }
 }
 
+/* ================================================================ 실제 입력 */
+/*
+ * 네이버 스마트에디터 ONE 은 content script 가 만든 합성 이벤트
+ * (dispatchEvent, execCommand('insertText'), ClipboardEvent('paste'))를
+ * isTrusted:false 라는 이유로 무시합니다. 그래서 사람이 마우스·키보드로 하는 것과
+ * 똑같은 입력을 chrome.debugger(DevTools Protocol)의 Input.* 명령으로 만듭니다.
+ *   - 클릭      : Input.dispatchMouseEvent (mouseMoved → mousePressed → mouseReleased)
+ *   - 글자 입력 : Input.insertText (줄바꿈은 Enter keyDown/keyUp 으로 따로)
+ *   - 붙여넣기  : Ctrl(맥은 ⌘)+V keyDown/keyUp  → 클립보드의 HTML·이미지가 그대로 들어감
+ * 디버거는 글 작업이 끝나거나(성공·실패) 탭이 닫히면 반드시 detach 합니다.
+ */
+
+const CDP_VERSION = '1.3';
+const ATTACH_LIFETIME_MS = 10 * 60 * 1000; // 10분 넘게 붙어 있으면 자동 해제(안전장치)
+const attachedTabs = new Map(); // tabId -> { at, timer }
+const attachQueue = new Map(); // tabId -> Promise (동시 attach 방지)
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function shortErr(e) {
+  return String((e && e.message) || e).replace(/\s+/g, ' ').slice(0, 200);
+}
+
+function forgetAttached(tabId) {
+  const rec = attachedTabs.get(tabId);
+  if (!rec) return;
+  clearTimeout(rec.timer);
+  attachedTabs.delete(tabId);
+}
+
+async function attachDebugger(tabId) {
+  if (typeof tabId !== 'number') throw new Error('탭 번호를 찾지 못했습니다.');
+  if (attachedTabs.has(tabId)) return true;
+  if (attachQueue.has(tabId)) return attachQueue.get(tabId);
+
+  const job = (async () => {
+    try {
+      await chrome.debugger.attach({ tabId }, CDP_VERSION);
+    } catch (e) {
+      const msg = shortErr(e);
+      if (!/already attached/i.test(msg)) {
+        throw new Error(`자동 입력(디버거)을 연결하지 못했습니다: ${msg}`);
+      }
+      // 이미 붙어 있는 경우 — 확장이 재시작됐거나, 개발자 도구(F12)가 탭에 붙어 있는 경우
+      try {
+        await chrome.debugger.sendCommand({ tabId }, 'Runtime.evaluate', { expression: '1' });
+      } catch (e2) {
+        throw new Error('이 탭에 다른 디버거(개발자 도구 F12 창)가 붙어 있어 자동 입력을 쓸 수 없습니다. F12 창을 닫고 다시 시도해 주세요.');
+      }
+    }
+    attachedTabs.set(tabId, {
+      at: Date.now(),
+      timer: setTimeout(() => { detachDebugger(tabId); }, ATTACH_LIFETIME_MS),
+    });
+    return true;
+  })();
+
+  attachQueue.set(tabId, job);
+  try {
+    return await job;
+  } finally {
+    attachQueue.delete(tabId);
+  }
+}
+
+async function detachDebugger(tabId) {
+  if (typeof tabId !== 'number') return false;
+  forgetAttached(tabId);
+  try {
+    await chrome.debugger.detach({ tabId });
+    return true;
+  } catch (e) {
+    return false; // 이미 떨어져 있음
+  }
+}
+
+async function cdp(tabId, method, params) {
+  await attachDebugger(tabId);
+  try {
+    return await chrome.debugger.sendCommand({ tabId }, method, params || {});
+  } catch (e) {
+    // 세션이 끊긴 경우(새로고침 등) 한 번만 다시 붙어서 재시도
+    forgetAttached(tabId);
+    await attachDebugger(tabId);
+    return chrome.debugger.sendCommand({ tabId }, method, params || {});
+  }
+}
+
+async function cdpClick(tabId, x, y) {
+  const px = Math.max(0, Math.round(Number(x) || 0));
+  const py = Math.max(0, Math.round(Number(y) || 0));
+  await cdp(tabId, 'Input.dispatchMouseEvent', {
+    type: 'mouseMoved', x: px, y: py, button: 'none', buttons: 0, clickCount: 0,
+  });
+  await sleep(30);
+  await cdp(tabId, 'Input.dispatchMouseEvent', {
+    type: 'mousePressed', x: px, y: py, button: 'left', buttons: 1, clickCount: 1,
+  });
+  await sleep(40);
+  await cdp(tabId, 'Input.dispatchMouseEvent', {
+    type: 'mouseReleased', x: px, y: py, button: 'left', buttons: 0, clickCount: 1,
+  });
+  return { ok: true, x: px, y: py };
+}
+
+async function cdpEnter(tabId) {
+  await cdp(tabId, 'Input.dispatchKeyEvent', {
+    type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', unmodifiedText: '\r',
+    windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13,
+  });
+  await sleep(15);
+  await cdp(tabId, 'Input.dispatchKeyEvent', {
+    type: 'keyUp', key: 'Enter', code: 'Enter',
+    windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13,
+  });
+}
+
+// 특수 키(백스페이스 등) — 선택한 내용을 진짜 키로 지울 때 사용
+const CDP_KEYS = {
+  Backspace: { key: 'Backspace', code: 'Backspace', vk: 8 },
+  Delete: { key: 'Delete', code: 'Delete', vk: 46 },
+  Tab: { key: 'Tab', code: 'Tab', vk: 9 },
+};
+
+async function cdpPressKey(tabId, key) {
+  const k = CDP_KEYS[key];
+  if (!k) throw new Error(`지원하지 않는 키입니다: ${key}`);
+  const base = { key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk };
+  await cdp(tabId, 'Input.dispatchKeyEvent', Object.assign({ type: 'keyDown' }, base));
+  await sleep(20);
+  await cdp(tabId, 'Input.dispatchKeyEvent', Object.assign({ type: 'keyUp' }, base));
+  return { ok: true, key };
+}
+
+// Input.insertText 는 줄바꿈(\n)을 넣지 못하므로, 줄마다 insertText + Enter 로 입력한다.
+async function cdpInsertText(tabId, text) {
+  const raw = String(text == null ? '' : text).replace(/\r\n?/g, '\n');
+  if (!raw) return { ok: true, typed: 0, lines: 0 };
+  const lines = raw.split('\n');
+  let typed = 0;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (i > 0) await cdpEnter(tabId);
+    const line = lines[i];
+    if (!line) continue;
+    // 아주 긴 줄은 나눠서 (입력 유실 방지)
+    for (let p = 0; p < line.length; p += 400) {
+      const chunk = line.slice(p, p + 400);
+      await cdp(tabId, 'Input.insertText', { text: chunk });
+      typed += chunk.length;
+    }
+    await sleep(10);
+  }
+  return { ok: true, typed, lines: lines.length };
+}
+
+let cachedOs = null;
+async function platformOs() {
+  if (cachedOs) return cachedOs;
+  try {
+    const info = await chrome.runtime.getPlatformInfo();
+    cachedOs = (info && info.os) ? info.os : 'win';
+  } catch (e) {
+    cachedOs = 'win';
+  }
+  return cachedOs;
+}
+
+async function cdpPaste(tabId) {
+  const os = await platformOs();
+  const mac = os === 'mac';
+  const modifiers = mac ? 4 : 2; // 1:Alt, 2:Ctrl, 4:Meta(⌘), 8:Shift
+  const base = {
+    modifiers, key: 'v', code: 'KeyV',
+    windowsVirtualKeyCode: 86, nativeVirtualKeyCode: 86,
+  };
+  await cdp(tabId, 'Input.dispatchKeyEvent', Object.assign({ type: 'rawKeyDown' }, base));
+  await sleep(25);
+  await cdp(tabId, 'Input.dispatchKeyEvent', Object.assign({ type: 'keyUp' }, base));
+  return { ok: true, os };
+}
+
+// 붙여넣기·타이핑은 그 탭이 앞에 있어야 확실히 들어간다.
+async function ensureTabFront(tabId) {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    if (!tab.active) await chrome.tabs.update(tabId, { active: true });
+  } catch (e) { /* 탭이 없으면 아래에서 실패 */ }
+  try { await cdp(tabId, 'Page.bringToFront', {}); } catch (e) { /* 무시 */ }
+}
+
+/* 디버거가 예기치 않게 떨어지면 기록도 함께 정리 */
+chrome.debugger.onDetach.addListener((source) => {
+  if (source && typeof source.tabId === 'number') forgetAttached(source.tabId);
+});
+
 /* ------------------------------------------------------------- 알람/시작 */
 
 async function ensureAlarm() {
@@ -148,6 +345,7 @@ async function poll(reason) {
       }
       await chrome.storage.local.set({ inProgressId: null, inProgressSince: 0 });
       await addLog('이전 작업이 15분 넘게 멈춰 있어 자동으로 해제했습니다.');
+      if (typeof st.writeTabId === 'number') await detachDebugger(st.writeTabId);
     }
 
     await chrome.storage.local.set({ lastCheckAt: Date.now() });
@@ -270,6 +468,7 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
 });
 
 chrome.tabs.onRemoved.addListener(async (tabId) => {
+  forgetAttached(tabId);
   const st = await readState();
   if (st.inProgressId && st.writeTabId === tabId) {
     // 발행이 막 끝난 직후 닫힌 것일 수 있으니 잠깐 기다려 보고 판단
@@ -341,6 +540,61 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       return reply(sendResponse, { ok: true });
     }
 
+    /* ---- content.js: 진짜 마우스 클릭 (sender.tab.id 탭에서 실행) ---- */
+    if (type === 'bridge:cdpClick') {
+      const tabId = sender.tab && sender.tab.id;
+      if (typeof tabId !== 'number') return reply(sendResponse, { ok: false, error: '탭 정보를 찾지 못했습니다.' });
+      try {
+        const r = await cdpClick(tabId, msg.x, msg.y);
+        return reply(sendResponse, r);
+      } catch (e) {
+        await addLog(`마우스 클릭 실패: ${shortErr(e)}`);
+        return reply(sendResponse, { ok: false, error: shortErr(e) });
+      }
+    }
+
+    /* ---- content.js: 진짜 키보드 입력 (줄바꿈은 Enter) ---- */
+    if (type === 'bridge:cdpType') {
+      const tabId = sender.tab && sender.tab.id;
+      if (typeof tabId !== 'number') return reply(sendResponse, { ok: false, error: '탭 정보를 찾지 못했습니다.' });
+      try {
+        await ensureTabFront(tabId);
+        const r = await cdpInsertText(tabId, msg.text);
+        return reply(sendResponse, r);
+      } catch (e) {
+        await addLog(`키보드 입력 실패: ${shortErr(e)}`);
+        return reply(sendResponse, { ok: false, error: shortErr(e) });
+      }
+    }
+
+    /* ---- content.js: 진짜 키 하나 누르기 (Backspace 등) ---- */
+    if (type === 'bridge:cdpKey') {
+      const tabId = sender.tab && sender.tab.id;
+      if (typeof tabId !== 'number') return reply(sendResponse, { ok: false, error: '탭 정보를 찾지 못했습니다.' });
+      try {
+        await ensureTabFront(tabId);
+        const r = await cdpPressKey(tabId, msg.key);
+        return reply(sendResponse, r);
+      } catch (e) {
+        await addLog(`키 입력 실패(${msg.key}): ${shortErr(e)}`);
+        return reply(sendResponse, { ok: false, error: shortErr(e) });
+      }
+    }
+
+    /* ---- content.js: 진짜 Ctrl+V 붙여넣기 ---- */
+    if (type === 'bridge:cdpPaste') {
+      const tabId = sender.tab && sender.tab.id;
+      if (typeof tabId !== 'number') return reply(sendResponse, { ok: false, error: '탭 정보를 찾지 못했습니다.' });
+      try {
+        await ensureTabFront(tabId);
+        const r = await cdpPaste(tabId);
+        return reply(sendResponse, r);
+      } catch (e) {
+        await addLog(`붙여넣기 실패: ${shortErr(e)}`);
+        return reply(sendResponse, { ok: false, error: shortErr(e) });
+      }
+    }
+
     /* ---- content.js: 이미지 내려받기(페이지 CSP 영향 없이 백그라운드에서) ---- */
     if (type === 'bridge:images') {
       const urls = Array.isArray(msg.urls) ? msg.urls.slice(0, 12) : [];
@@ -375,6 +629,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const processed = st.processedIds.filter((x) => x !== id);
         processed.push(id);
         const tabId = st.writeTabId;
+        if (typeof tabId === 'number') await detachDebugger(tabId);
         await chrome.storage.local.set({
           processedIds: processed.slice(-MAX_PROCESSED),
           inProgressId: null,
@@ -398,6 +653,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           setTimeout(() => { chrome.tabs.remove(tabId).catch(() => {}); }, 2500);
         }
       } else {
+        if (typeof st.writeTabId === 'number') await detachDebugger(st.writeTabId);
         const failed = Object.assign({}, st.failed, { [id]: msg.message || '알 수 없는 오류' });
         await chrome.storage.local.set({
           failed,

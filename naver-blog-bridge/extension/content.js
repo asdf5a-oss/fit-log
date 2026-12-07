@@ -1,12 +1,18 @@
 /* =====================================================================
- * 네이버 블로그 자동 발행 브리지 — content.js
- * 네이버 블로그 글쓰기 화면(SmartEditor ONE)을 사람이 입력하는 것처럼 조작합니다.
+ * 네이버 블로그 자동 발행 브리지 — content.js (v2.0.0)
+ * 네이버 블로그 글쓰기 화면(SmartEditor ONE)을 “사람이 직접 쓰는 것과 똑같이” 조작합니다.
  *
- *  - 제목/본문: contenteditable 에 실제 paste / insertText 이벤트를 보냅니다.
- *  - 본문 서식: HTML(text/html) 그대로 붙여넣어 굵게·초록 강조·링크·줄바꿈 유지
- *  - 이미지: 백그라운드에서 내려받은 파일을 paste 이벤트로 한 번에 삽입
- *  - draft  : 임시저장 버튼 클릭
- *  - publish: 발행 → 공개설정·카테고리·태그 → 최종 발행
+ *  - 제목/본문 : 진짜 마우스 클릭(chrome.debugger)으로 칸을 잡고,
+ *               진짜 키보드 입력(Input.insertText)으로 타이핑
+ *  - 본문 서식 : 클립보드에 HTML(text/html)을 담고 진짜 Ctrl+V → 굵게·초록 강조·링크·줄바꿈 유지
+ *               (클립보드를 못 쓰면 숨긴 영역 복사 → Ctrl+V, 그다음은 한 줄씩 타이핑)
+ *  - 이미지   : 클립보드에 PNG 로 담아 Ctrl+V (백그라운드에서 미리 내려받음)
+ *  - 버튼     : 임시저장·발행·공개설정·카테고리·태그도 진짜 클릭·타이핑
+ *  - draft    : 임시저장 버튼 클릭
+ *  - publish  : 발행 → 공개설정·카테고리·태그 → 최종 발행
+ *
+ * v1.x 의 합성 이벤트(dispatchEvent, execCommand, ClipboardEvent)는 에디터가 무시했기 때문에
+ * v2.0.0 부터는 모든 입력을 DevTools Protocol 로 “진짜 입력”으로 보냅니다.
  * ===================================================================== */
 (() => {
   'use strict';
@@ -38,6 +44,148 @@
   const log = (m) => { send({ type: 'bridge:log', message: m }); };
   const status = (s, m) => { send({ type: 'bridge:status', state: s, message: m }); };
 
+  /* ------------------------------------------ 실제 마우스·키보드 입력 (CDP) */
+  /*
+   * 스마트에디터 ONE 은 dispatchEvent 로 만든 합성 이벤트(isTrusted:false)를 무시합니다.
+   * 그래서 background.js 가 chrome.debugger 로 “진짜” 클릭·타이핑·붙여넣기를 대신 해 줍니다.
+   * 아래 함수가 그 통로이고, 안 되면 예전(합성 이벤트) 방식으로 넘어갑니다.
+   */
+
+  const normLen = (s) => String(s || '').replace(/[\s\u200b]/g, '').length;
+  const normText = (s) => String(s || '').replace(/[\s\u200b]/g, '');
+
+  async function cdpClickPoint(pt) {
+    const res = await send({ type: 'bridge:cdpClick', x: pt.x, y: pt.y });
+    return !!(res && res.ok);
+  }
+
+  async function cdpTypeText(text) {
+    const res = await send({ type: 'bridge:cdpType', text: String(text == null ? '' : text) });
+    return !!(res && res.ok);
+  }
+
+  async function cdpPasteNow() {
+    const res = await send({ type: 'bridge:cdpPaste' });
+    return !!(res && res.ok);
+  }
+
+  async function cdpKeyPress(key) {
+    const res = await send({ type: 'bridge:cdpKey', key });
+    return !!(res && res.ok);
+  }
+
+  // iframe 안에서 돌 때도 top 화면 기준 좌표를 구한다.
+  function frameOffset() {
+    let x = 0;
+    let y = 0;
+    let win = window;
+    for (let i = 0; i < 8; i += 1) {
+      let fe = null;
+      try { fe = win.frameElement; } catch (e) { fe = null; }
+      if (!fe) break;
+      const r = fe.getBoundingClientRect();
+      x += r.left;
+      y += r.top;
+      try {
+        if (!win.parent || win.parent === win) break;
+        win = win.parent;
+      } catch (e) { break; }
+      if (win === win.top) break;
+    }
+    return { x, y };
+  }
+
+  function viewportPoint(el) {
+    const r = el.getBoundingClientRect();
+    let x = r.left + Math.min(Math.max(r.width / 2, 6), 60);
+    if (x > r.right - 4) x = r.left + 4;
+    let y = r.top + r.height / 2;
+    if (!Number.isFinite(y) || y < r.top + 3) y = r.top + 3;
+    if (y > r.bottom - 3) y = r.bottom - 3;
+    const off = frameOffset();
+    return { x: Math.round(off.x + x), y: Math.round(off.y + y) };
+  }
+
+  async function ensureInView(el) {
+    try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) { /* 무시 */ }
+    await sleep(150);
+  }
+
+  // 진짜 마우스 클릭. 디버거를 못 쓰면 예전 방식으로 대신한다.
+  async function press(el) {
+    if (!el) return false;
+    await ensureInView(el);
+    const ok = await cdpClickPoint(viewportPoint(el));
+    if (ok) return true;
+    clickEl(el);
+    return false;
+  }
+
+  // 시스템 클립보드에 HTML 을 담는다 (실패하면 false)
+  async function writeClipboardHtml(html, plain) {
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.write !== 'function') return false;
+      if (typeof window.ClipboardItem !== 'function') return false;
+      const item = new window.ClipboardItem({
+        'text/html': new Blob([String(html || '')], { type: 'text/html' }),
+        'text/plain': new Blob([String(plain || '')], { type: 'text/plain' }),
+      });
+      await navigator.clipboard.write([item]);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // 클립보드 API 가 막혔을 때: 숨긴 편집 영역을 전체선택해 execCommand('copy')
+  function copyHtmlBySelection(html) {
+    let holder = null;
+    try {
+      holder = document.createElement('div');
+      holder.setAttribute('contenteditable', 'true');
+      holder.style.cssText = 'position:fixed;left:-10000px;top:0;width:640px;opacity:0.01;pointer-events:none;';
+      holder.innerHTML = String(html || '');
+      document.body.appendChild(holder);
+      const range = document.createRange();
+      range.selectNodeContents(holder);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      const ok = document.execCommand('copy');
+      sel.removeAllRanges();
+      return !!ok;
+    } catch (e) {
+      return false;
+    } finally {
+      if (holder && holder.parentNode) holder.parentNode.removeChild(holder);
+      try { window.getSelection().removeAllRanges(); } catch (e) { /* 무시 */ }
+    }
+  }
+
+  function htmlToPlain(html) {
+    const s = String(html || '');
+    if (!s) return '';
+    const div = document.createElement('div');
+    div.innerHTML = s
+      .replace(/<\s*br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|div|h[1-6]|li|tr|blockquote)>/gi, '\n');
+    return String(div.innerText || div.textContent || '')
+      .replace(/\u00a0/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  async function waitBodyGrow(beforeLen, timeout) {
+    return !!(await waitFor(() => normLen(bodyText()) > beforeLen, timeout || 1500, 300));
+  }
+
   function isVisible(el) {
     if (!el || el.nodeType !== 1) return false;
     const r = el.getBoundingClientRect();
@@ -59,7 +207,14 @@
   }
 
   function textOf(el) {
-    return (el && el.innerText ? el.innerText : '').replace(/\u200b/g, '').trim();
+    if (!el) return '';
+    try {
+      const clone = el.cloneNode(true);
+      clone.querySelectorAll('.se-placeholder, [class*="placeholder"]').forEach((p) => p.remove());
+      return (clone.innerText || clone.textContent || '').replace(/\u200b/g, '').trim();
+    } catch (e) {
+      return (el.innerText || '').replace(/\u200b/g, '').trim();
+    }
   }
 
   function clickEl(el) {
@@ -107,6 +262,43 @@
     range.collapse(false);
     sel.removeAllRanges();
     sel.addRange(range);
+  }
+
+  function placeCaretStart(el) {
+    if (!el) return;
+    try { el.focus(); } catch (e) { /* 무시 */ }
+    const sel = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  // 자리표시자(회색 안내문) 요소만 걷어낸다 — 입력 직전에만 사용.
+  // 자리표시자가 남아 있으면 입력한 글자의 색이 회색을 물려받거나,
+  // 안내 문구가 실제 글처럼 본문에 섮이는 일이 생긴다.
+  function stripPlaceholder(el) {
+    try { el.querySelectorAll('.se-placeholder').forEach((ph) => ph.remove()); } catch (e) { /* 무시 */ }
+  }
+
+  // 자리표시자 요소는 남겨 두고 안내 문구(“제목”, “본문을 입력하세요”)만 지운다.
+  // 내용이 들어간 뒤에 에디터가 안내 문구를 그대로 남겨 두면 글로 같이 올라갈 수 있기 때문.
+  // - 에디터 내부 참조를 깨지 않도록 요소는 remove() 하지 않는다.
+  // - 안내 문구로 보이는 글자만 지우고, 그 안에 든 진짜 내용은 건드리지 않는다.
+  function clearHintText(el) {
+    try {
+      if (!el || !el.querySelectorAll) return;
+      el.querySelectorAll('.se-placeholder').forEach((ph) => {
+        const hint = String(ph.textContent || '').trim();
+        if (!hint) return;
+        if (!/^(제목|본문(을|을\s*)?.*)$/.test(hint)) return;
+        const whole = String(el.textContent || '').trim();
+        if (normText(whole) === normText(hint)) return; // 아직 내용이 없으면 그대로 둠
+        ph.textContent = '';
+        try { ph.style.color = ''; } catch (e) { /* 무시 */ }
+      });
+    } catch (e) { /* 무시 */ }
   }
 
   function firePaste(el, html, text) {
@@ -158,6 +350,8 @@
 
   function findTitleEl() {
     const sels = [
+      '.se-title-text .se-text-paragraph',
+      '.se-documentTitle .se-text-paragraph',
       '.se-title-text [contenteditable="true"]',
       '.se-documentTitle [contenteditable="true"]',
       '.se-title-text',
@@ -185,6 +379,16 @@
     const ps = document.querySelectorAll('.se-text-paragraph');
     if (ps.length) return ps[ps.length - 1];
     return document.querySelector('.se-component [contenteditable="true"]');
+  }
+
+  // 본문 첫 문단 (새 글에서는 비어 있는 첫 번째 입력 칸)
+  function firstBodyEl() {
+    const comp = document.querySelector('.se-component.se-text');
+    if (comp) {
+      const ps = comp.querySelectorAll('.se-text-paragraph');
+      return ps.length ? ps[0] : comp;
+    }
+    return document.querySelector('.se-text-paragraph') || document.querySelector('.se-component [contenteditable="true"]');
   }
 
   function bodyText() {
@@ -230,7 +434,7 @@
       if (!p) return;
       const btn = findByText(/^(확인|예|저장|계속)$/, { root: p })[0];
       if (!btn) return;
-      clickEl(clickableOf(btn));
+      await press(clickableOf(btn));
       await sleep(900);
     }
   }
@@ -243,12 +447,12 @@
       const btn = findByText(/새\s*글|새로\s*작성|취소|닫기/, { root: p })[0];
       if (!btn) return;
       await log('작성 중인 글 팝업을 닫았습니다.');
-      clickEl(clickableOf(btn));
+      await press(clickableOf(btn));
       await sleep(1400);
       const p2 = findPopupByText(/삭제|취소\s*하시겠|정말/);
       if (p2) {
         const ok = findByText(/^(확인|예)$/, { root: p2 })[0];
-        if (ok) { clickEl(clickableOf(ok)); await sleep(1000); }
+        if (ok) { await press(clickableOf(ok)); await sleep(1000); }
       }
       // 팝업이 사라졌는지 확인
       if (!findPopupByText(/작성\s*중인\s*글/)) return;
@@ -261,95 +465,191 @@
     if (!title) return true;
     const root = await waitFor(findTitleEl, 25000, 500);
     if (!root) throw new Error('제목 입력 칸을 찾지 못했습니다.');
+    const want = normText(title);
 
-    const el = editableOf(root);
-    const already = textOf(el);
-    if (already && already.replace(/\s/g, '') === title.replace(/\s/g, '')) {
+    let el = editableOf(findTitleEl() || root);
+    if (normText(textOf(el)) === want) {
       await log('제목이 이미 입력되어 있어 건너뜁니다.');
       return true;
     }
 
-    clickEl(el);
-    await sleep(300);
-    selectAllInside(el);
-    await sleep(150);
-    // 기존 내용(자리표시자 포함)을 지워 글자색이 회색으로 물드는 것을 막는다
-    try { document.execCommand('delete'); } catch (e) { /* 무시 */ }
-    await sleep(200);
-    placeCaretEnd(el);
-    await sleep(100);
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      // 1) 제목 컴포넌트를 진짜 마우스로 클릭 (스마트에디터가 제목을 “활성 컴포넌트”로 인식)
+      const wrap = (findTitleEl() || root).closest('.se-title-text, .se-documentTitle') || root;
+      const ph = wrap.querySelector && wrap.querySelector('.se-placeholder');
+      if (ph && isVisible(ph)) await press(ph);
+      await press(editableOf(findTitleEl() || root));
+      await sleep(300);
 
-    let ok = false;
-    try { ok = document.execCommand('insertText', false, title); } catch (e) { ok = false; }
-    await sleep(500);
+      // 2) 제목 칸 안을 정리한다.
+      //    - 기존 글이 있으면 전체 선택 → 새 입력으로 대체
+      //    - 빈 칸이면 회색 자리표시자(“제목”)를 걷어내고 커서를 둔다
+      const target = editableOf(findTitleEl() || root);
+      if (!target) continue;
+      try {
+        if (normText(textOf(target))) {
+          selectAllInside(target);
+        } else {
+          stripPlaceholder(target);
+          placeCaretEnd(target);
+        }
+      } catch (e) {
+        try { placeCaretEnd(target); } catch (e2) { /* 무시 */ }
+      }
+      await sleep(120);
 
-    const now = textOf(editableOf(findTitleEl() || el));
-    if (now.replace(/\s/g, '').length < Math.min(3, title.replace(/\s/g, '').length)) {
-      // 붙여넣기 방식으로 한 번 더
-      const el2 = editableOf(findTitleEl() || el);
-      clickEl(el2);
-      selectAllInside(el2);
-      firePaste(el2, null, title);
-      await sleep(700);
+      // 3) 진짜 키보드로 입력
+      await cdpTypeText(title);
+      await sleep(500);
+      // 안내 문구(“제목”)가 남아 있으면 지운다 (글로 같이 올라가지 않게)
+      try { clearHintText((findTitleEl() || target).closest('.se-title-text, .se-documentTitle') || findTitleEl() || target); } catch (e) { /* 무시 */ }
+
+      const after = textOf(editableOf(findTitleEl() || target));
+      if (normText(after) === want) {
+        await log(`제목 입력 완료: ${String(after).slice(0, 40)}`);
+        return true;
+      }
+      if (attempt === 1) {
+        await log(`제목 확인 중 — 다시 시도합니다. (현재: “${String(after).slice(0, 30)}”)`);
+      }
     }
 
-    const finalText = textOf(editableOf(findTitleEl() || el));
-    if (!finalText.replace(/\s/g, '')) throw new Error('제목이 입력되지 않았습니다.');
-    await log(`제목 입력 완료: ${title}`);
+    // 4) 마지막 수단: 예전 합성 이벤트(안 되는 환경 대비)
+    const el2 = editableOf(findTitleEl() || root);
+    clickEl(el2);
+    selectAllInside(el2);
+    firePaste(el2, null, title);
+    await sleep(800);
+    try { clearHintText((findTitleEl() || el2).closest('.se-title-text, .se-documentTitle') || findTitleEl() || el2); } catch (e) { /* 무시 */ }
+
+    const finalText = textOf(editableOf(findTitleEl() || el2));
+    if (!normText(finalText)) throw new Error('제목이 입력되지 않았습니다.');
+    if (normText(finalText) !== want) {
+      throw new Error(`제목이 일부만 입력되었습니다. (입력됨: “${String(finalText).slice(0, 40)}”)`);
+    }
+    await log(`제목 입력 완료: ${String(finalText).slice(0, 40)}`);
     return true;
   }
 
   /* --------------------------------------------------------------- 본문 넣기 */
 
+  // 편집기에 남아 있는 본문을 진짜 키(Backspace)로 지운다
+  async function clearBodyText() {
+    const paras = Array.from(document.querySelectorAll('.se-component.se-text .se-text-paragraph'));
+    for (const p of paras) {
+      const el = editableOf(p) || p;
+      if (!el) continue;
+      if (!normText(el.textContent || '')) continue;
+      await press(el);
+      await sleep(150);
+      try { selectAllInside(el); } catch (e) { /* 무시 */ }
+      await sleep(80);
+      const ok = await cdpKeyPress('Backspace');
+      if (!ok) {
+        // 디버거를 못 쓰면 어쩔 수 없이 DOM 으로 지운다
+        try { el.textContent = ''; } catch (e) { /* 무시 */ }
+      }
+      await sleep(220);
+    }
+  }
+
   async function fillBody(html, plain) {
-    if (!html && !plain) return true;
+    const htmlText = String(html || '');
+    const plainText = String(plain || '') || htmlToPlain(htmlText);
+    if (!htmlText && !plainText) return true;
+
     const el = await waitFor(findBodyEl, 25000, 500);
     if (!el) throw new Error('본문 입력 칸을 찾지 못했습니다.');
 
     const existing = bodyText();
-    if (existing.replace(/\s/g, '').length > 200) {
-      await log('본문이 이미 입력되어 있어 건너뜁니다.');
-      return true;
+    if (normLen(existing) > 0) {
+      // 중간에 실패해 편집기에 글이 남아 있는 경우 → 지우고 새로 넣는다 (겹치지 않게)
+      await status('working', '이전에 남아 있던 본문을 지우는 중…');
+      await clearBodyText();
+      await sleep(400);
+      if (normLen(bodyText()) > 0) {
+        await log('기존 본문을 지우지 못해 새 본문을 넣지 않았습니다. (덮어쓰지 않음)');
+        return true;
+      }
+      await log('이전에 남아 있던 본문을 지우고 새로 입력합니다.');
     }
 
-    const target = editableOf(el);
-    clickEl(target);
-    await sleep(250);
-    placeCaretEnd(target);
-    await sleep(150);
+    // 1) 본문 첫 문단을 진짜 마우스로 클릭 → 커서를 그 칸에 둔다
+    const bph = document.querySelector('.se-component.se-text .se-placeholder');
+    if (bph && isVisible(bph)) await press(bph);
+    await press(editableOf(firstBodyEl() || el));
+    await sleep(350);
 
-    const beforeLen = bodyText().replace(/\s/g, '').length;
-    firePaste(target, html || plain, plain || html);
-    const filled = await waitFor(
-      () => bodyText().replace(/\s/g, '').length > beforeLen,
-      20000, 500
-    );
+    // 회색 자리표시자(“본문을 입력하세요”)를 걷어내고 커서를 문단 맨 앞에
+    try {
+      const t0 = editableOf(firstBodyEl() || el);
+      if (t0) {
+        stripPlaceholder(t0);
+        placeCaretStart(t0);
+      }
+    } catch (e) { /* 무시 */ }
+    await sleep(120);
 
-    if (!filled) {
-      await log('붙여넣기가 먹지 않아 다른 방식으로 다시 시도합니다.');
-      const t2 = editableOf(findBodyEl() || target);
-      clickEl(t2);
-      placeCaretEnd(t2);
-      await sleep(200);
-      try {
-        const dt = new DataTransfer();
-        dt.setData('text/html', html || plain);
-        dt.setData('text/plain', plain || html);
-        t2.dispatchEvent(new InputEvent('beforeinput', {
-          bubbles: true, cancelable: true, inputType: 'insertFromPaste', dataTransfer: dt,
-        }));
-      } catch (e) { /* 무시 */ }
-      await sleep(1500);
-      if (bodyText().replace(/\s/g, '').length <= beforeLen) {
-        try { document.execCommand('insertHTML', false, html || plain); } catch (e) {}
-        await sleep(1500);
+    const beforeLen = normLen(bodyText());
+    const pasteHtml = htmlText || `<p>${escapeHtml(plainText).replace(/\n/g, '<br>')}</p>`;
+    let pasted = false;
+    let how = '';
+
+    // 2) 1순위: 클립보드에 HTML 을 담고 진짜 Ctrl+V
+    if (await writeClipboardHtml(pasteHtml, plainText)) {
+      if (await cdpPasteNow()) {
+        pasted = await waitBodyGrow(beforeLen, 2500);
+        if (pasted) how = '붙여넣기';
+      }
+    } else {
+      await log('클립보드에 담지 못해 다른 방법을 씁니다.');
+    }
+
+    // 3) 2순위: 숨긴 영역을 복사(execCommand('copy'))해서 진짜 Ctrl+V
+    if (!pasted) {
+      if (copyHtmlBySelection(pasteHtml)) {
+        await sleep(250);
+        if (await cdpPasteNow()) {
+          pasted = await waitBodyGrow(beforeLen, 2500);
+          if (pasted) how = '붙여넣기(복사)';
+        }
       }
     }
 
-    const afterLen = bodyText().replace(/\s/g, '').length;
-    if (afterLen <= beforeLen) throw new Error('본문이 입력되지 않았습니다.');
+    // 4) 3순위: 진짜 키보드로 한 줄씩 입력 (서식은 잃지만 본문은 확실히 들어감)
+    if (!pasted) {
+      await log('붙여넣기가 먹지 않아 키보드 입력으로 다시 시도합니다.');
+      await press(editableOf(firstBodyEl() || el));
+      await sleep(300);
+      try {
+        // 자리표시자를 걷어내고 커서를 맨 앞에 두어 글자색이 회색으로 물들지 않게 한다
+        const t3 = editableOf(firstBodyEl() || el);
+        if (t3) { stripPlaceholder(t3); placeCaretStart(t3); }
+      } catch (e) { /* 무시 */ }
+      await cdpTypeText(plainText);
+      await sleep(1000);
+      pasted = await waitBodyGrow(beforeLen, 3000);
+      if (pasted) how = '키보드 입력';
+    }
 
-    // 붙여넣은 내용이 들어간 칸에 남아 있는 자리표시자("본문을 입력하세요")를 정리
+    // 5) 마지막: 예전 합성 이벤트 방식
+    if (!pasted) {
+      await log('키보드 입력도 비어 있어 마지막 방법을 시도합니다.');
+      const t2 = editableOf(findBodyEl() || el);
+      clickEl(t2);
+      placeCaretEnd(t2);
+      await sleep(200);
+      firePaste(t2, pasteHtml, plainText);
+      pasted = await waitBodyGrow(beforeLen, 8000);
+      if (pasted) how = '이벤트 방식';
+    }
+
+    if (!pasted) throw new Error('본문이 입력되지 않았습니다.');
+
+    // 첫 본문 칸에 남은 자리표시자 안내 문구(“본문을 입력하세요”) 정리
+    clearHintText(firstBodyEl());
+
+    // 붙여넣은 내용이 들어간 칸에 남아 있는 자리표시자를 정리
     textComponents().forEach((comp) => {
       const all = (comp.innerText || '').replace(/\s/g, '').length;
       comp.querySelectorAll('.se-placeholder').forEach((ph) => {
@@ -358,7 +658,7 @@
       });
     });
 
-    await log(`본문 입력 완료 (${bodyText().length.toLocaleString()}자)`);
+    await log(`본문 입력 완료 (${bodyText().length.toLocaleString()}자 · ${how || '붙여넣기'})`);
     return true;
   }
 
@@ -373,39 +673,91 @@
     failedUrls.forEach((f) => log(`이미지 건너뜀: ${f.url} (${f.error})`));
     if (!imgs.length) { await log('이미지를 하나도 내려받지 못해 본문만 올립니다.'); return 0; }
 
+    await status('working', `이미지 ${imgs.length}장을 본문에 넣는 중…`);
+
+    // 커서를 본문 맨 끝으로
+    const anchor = findBodyEl() || document.querySelector('.se-component');
+    if (anchor) {
+      await press(editableOf(anchor));
+      await sleep(250);
+      try { placeCaretEnd(editableOf(findBodyEl() || anchor)); } catch (e) { /* 무시 */ }
+    }
+    await sleep(300);
+
+    // 1) 진짜 붙여넣기: 클립보드에 PNG 로 담고 Ctrl+V (스마트에디터가 사진으로 인식)
+    let before = imageCount();
+    let inserted = 0;
+    for (const img of imgs) {
+      const b = imageCount();
+      const ok = await pasteImageByClipboard(img.dataUrl);
+      if (!ok) { await log(`이미지 1장 건너뜀 (클립보드) — ${img.url}`); continue; }
+      const grew = await waitFor(() => imageCount() > b, 25000, 500);
+      if (grew) {
+        inserted += imageCount() - b;
+        await sleep(400);
+      } else {
+        await log(`이미지가 들어오지 않았습니다 — ${img.url}`);
+      }
+    }
+    if (inserted) {
+      await log(`이미지 ${inserted}장 삽입 완료`);
+      return inserted;
+    }
+
+    // 2) 예전 방식: 파일을 paste 이벤트로 한 번에 (되는 환경도 있음)
     const files = imgs.map((img) => {
       const blob = dataUrlToBlob(img.dataUrl);
       const ext = (String(img.mime).split('/')[1] || 'jpg').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
       const base = String(img.name || 'image').replace(/\.[a-z0-9]{2,5}$/i, '');
       return new File([blob], `${base}.${ext}`, { type: img.mime || 'image/jpeg' });
     });
-
-    await status('working', `이미지 ${files.length}장을 본문에 넣는 중…`);
-    const anchor = findBodyEl() || document.querySelector('.se-component');
-    if (anchor) { clickEl(editableOf(anchor)); await sleep(250); placeCaretEnd(editableOf(anchor)); }
+    before = imageCount();
+    const hit = editableOf(findBodyEl() || document.body);
+    await press(hit);
     await sleep(300);
-
-    const before = imageCount();
-    firePasteFiles(editableOf(anchor) || document.body, files);
-
+    firePasteFiles(hit, files);
     const grew = await waitFor(() => imageCount() > before, 60000, 1000);
-    const after = imageCount();
     if (grew) {
-      await log(`이미지 ${after - before}장 삽입 완료`);
-      return after - before;
+      await log(`이미지 ${imageCount() - before}장 삽입 완료`);
+      return imageCount() - before;
     }
 
-    await log('이미지 자동 삽입이 되지 않아 대체 방법으로 넣습니다.');
-    for (const img of imgs) {
-      try {
-        const t = editableOf(findBodyEl() || document.body);
-        placeCaretEnd(t);
-        document.execCommand('insertImage', false, img.dataUrl);
-        await sleep(2500);
-      } catch (e) { /* 무시 */ }
-    }
-    await sleep(1500);
+    await log('이미지 자동 삽입이 되지 않았습니다. 네이버에서 직접 넣어 주세요.');
     return Math.max(0, imageCount() - before);
+  }
+
+  async function pasteImageByClipboard(dataUrl) {
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.write !== 'function') return false;
+      if (typeof window.ClipboardItem !== 'function') return false;
+      const blob = await imageToPngBlob(dataUrl);
+      if (!blob) return false;
+      await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]);
+      await sleep(150);
+      return await cdpPasteNow();
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function imageToPngBlob(dataUrl) {
+    const img = new Image();
+    const loaded = await new Promise((ok) => {
+      img.onload = () => ok(true);
+      img.onerror = () => ok(false);
+      img.src = dataUrl;
+    });
+    if (!loaded) return null;
+    const w0 = img.naturalWidth || img.width || 1;
+    const h0 = img.naturalHeight || img.height || 1;
+    const scale = Math.min(1, 1400 / Math.max(w0, h0));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w0 * scale));
+    canvas.height = Math.max(1, Math.round(h0 * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await new Promise((ok) => canvas.toBlob((b) => ok(b), 'image/png'));
   }
 
   /* -------------------------------------------------------------- 임시저장 */
@@ -420,7 +772,7 @@
 
   async function openMoreMenu() {
     const more = await findButtonByTexts([/^더보기$/, /^메뉴$/, /^⋯$/, /^\.\.\.$/, /^설정$/, /^저장$/]);
-    if (more) { clickEl(more); await sleep(1000); return true; }
+    if (more) { await press(more); await sleep(1000); return true; }
     return false;
   }
 
@@ -432,7 +784,7 @@
       btn = await findButtonByTexts([/^임시\s*저장$/, /^임시저장$/]);
     }
     if (!btn) throw new Error('임시저장 버튼을 찾지 못했습니다. (화면이 바뀌었을 수 있습니다)');
-    clickEl(btn);
+    await press(btn);
     await sleep(2500);
     await confirmDialogs();
     await sleep(1500);
@@ -475,7 +827,7 @@
     const panel = publishPanel() || document;
     const el = findByText(re, { root: panel })[0];
     if (!el) { await log('공개 범위 항목을 찾지 못해 기본값으로 둡니다.'); return; }
-    clickEl(clickableOf(el));
+    await press(clickableOf(el));
     await sleep(600);
     await log(`공개 범위: ${el.textContent.replace(/\s+/g, ' ').trim()}`);
   }
@@ -518,11 +870,11 @@
     });
 
     for (const op of openers.slice(0, 4)) {
-      clickEl(op);
+      await press(op);
       await sleep(900);
       const item = findByText(exactRe)[0];
       if (item) {
-        clickEl(clickableOf(item));
+        await press(clickableOf(item));
         await sleep(700);
         await log(`카테고리 설정: ${want}`);
         return;
@@ -531,7 +883,7 @@
 
     const item = findByText(exactRe)[0];
     if (item) {
-      clickEl(clickableOf(item));
+      await press(clickableOf(item));
       await sleep(700);
       await log(`카테고리 설정: ${want}`);
       return;
@@ -552,16 +904,28 @@
     });
     if (!input) { await log('태그 입력 칸을 찾지 못해 태그는 넣지 않았습니다.'); return; }
 
-    clickEl(input);
+    await press(input);
     await sleep(400);
+    let typed = 0;
     for (const tag of tags.slice(0, 30)) {
       const clean = String(tag).replace(/#/g, '').trim();
       if (!clean) continue;
-      setNativeValue(input, clean);
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      await sleep(120);
-      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
-      await sleep(250);
+      // 진짜 키보드로 입력하고 Enter (줄바꿈은 background 가 Enter 로 처리)
+      const ok = await cdpTypeText(`${clean}\n`);
+      typed += ok ? 1 : 0;
+      await sleep(280);
+    }
+    if (!typed) {
+      // 디버거를 못 쓰는 환경에서는 예전 방식
+      for (const tag of tags.slice(0, 30)) {
+        const clean = String(tag).replace(/#/g, '').trim();
+        if (!clean) continue;
+        setNativeValue(input, clean);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        await sleep(120);
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+        await sleep(250);
+      }
     }
     await log(`태그 ${tags.length}개 입력`);
   }
@@ -592,7 +956,7 @@
     await status('working', '발행 설정을 여는 중…');
     let openBtn = await findButtonByTexts([/^발행$/, /^발행하기$/]);
     if (!openBtn) throw new Error('발행 버튼을 찾지 못했습니다. (화면이 바뀌었을 수 있습니다)');
-    clickEl(openBtn);
+    await press(openBtn);
     await sleep(2000);
 
     let panelReady = await waitFor(() => publishPanel(), 6000, 500);
@@ -616,7 +980,7 @@
     if (!finalBtn) throw new Error('최종 발행 버튼을 찾지 못했습니다.');
 
     await status('working', '최종 발행을 누르는 중…');
-    clickEl(clickableOf(finalBtn));
+    await press(clickableOf(finalBtn));
     await sleep(2500);
     await confirmDialogs();
 
