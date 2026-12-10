@@ -436,17 +436,10 @@
     if (comps.length) {
       return comps.map((c) => textOf(c)).join('\n').trim();
     }
-    const fallback = Array.from(document.querySelectorAll('.se-main-container .se-component, .se-main-container [contenteditable="true"], [contenteditable="true"]'))
+    const fallback = Array.from(document.querySelectorAll('.se-main-container .se-text-paragraph, .se-main-container [contenteditable="true"]'))
       .filter((el) => !isInsideTitle(el));
     if (fallback.length) {
       return fallback.map((c) => textOf(c)).join('\n').trim();
-    }
-    const mc = document.querySelector('.se-main-container');
-    if (mc) {
-      const t = textOf(mc);
-      const tEl = findTitleEl();
-      const tt = tEl ? textOf(tEl) : '';
-      return tt && t.startsWith(tt) ? t.slice(tt.length).trim() : t;
     }
     return '';
   }
@@ -617,7 +610,7 @@
       if (tEl) {
         await press(editableOf(tEl));
         await sleep(200);
-        await cdpKey('Enter');
+        await cdpKeyPress('Enter');
         await sleep(400);
         el = findBodyEl();
         if (!el) {
