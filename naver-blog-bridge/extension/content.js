@@ -622,9 +622,10 @@
         el = findBodyEl();
         if (!el) {
           const tr = tEl.getBoundingClientRect();
-          const cx = Math.max(150, Math.round(window.innerWidth * 0.5));
-          const cy = tr.height > 0 ? Math.min(window.innerHeight - 100, Math.round(tr.bottom + 100)) : Math.round(window.innerHeight * 0.45);
-          await cdpClickPoint(cx, cy);
+          const off = frameOffset();
+          const cx = Math.round(off.x + Math.max(150, window.innerWidth * 0.5));
+          const cy = Math.round(off.y + (tr.height > 0 ? Math.min(window.innerHeight - 100, tr.bottom + 100) : window.innerHeight * 0.45));
+          await cdpClickPoint({ x: cx, y: cy });
           await sleep(400);
           el = findBodyEl() || (document.activeElement && !isInsideTitle(document.activeElement) ? document.activeElement : null);
         }
@@ -632,8 +633,13 @@
     }
     if (!el) {
       await log('본문 영역을 좌표 클릭으로 직접 활성화합니다.');
-      await cdpClickPoint(Math.round(window.innerWidth * 0.5), Math.round(window.innerHeight * 0.48));
+      const off = frameOffset();
+      await cdpClickPoint({
+        x: Math.round(off.x + window.innerWidth * 0.5),
+        y: Math.round(off.y + window.innerHeight * 0.48),
+      });
       await sleep(400);
+      el = findBodyEl() || (document.activeElement && !isInsideTitle(document.activeElement) ? document.activeElement : null);
     }
 
     const existing = bodyText();
@@ -696,13 +702,22 @@
     // 4) 3순위: 진짜 키보드로 한 줄씩 입력 (서식은 잃지만 본문은 확실히 들어감)
     if (!pasted) {
       await log('붙여넣기가 먹지 않아 키보드 입력으로 다시 시도합니다.');
-      await press(editableOf(firstBodyEl() || el));
-      await sleep(300);
-      try {
-        // 자리표시자를 걷어내고 커서를 맨 앞에 두어 글자색이 회색으로 물들지 않게 한다
-        const t3 = editableOf(firstBodyEl() || el);
-        if (t3) { stripPlaceholder(t3); placeCaretStart(t3); }
-      } catch (e) { /* 무시 */ }
+      const t3Target = editableOf(firstBodyEl() || el);
+      if (t3Target) {
+        await press(t3Target);
+        await sleep(300);
+        try {
+          stripPlaceholder(t3Target);
+          placeCaretStart(t3Target);
+        } catch (e) { /* 무시 */ }
+      } else {
+        const off = frameOffset();
+        await cdpClickPoint({
+          x: Math.round(off.x + window.innerWidth * 0.5),
+          y: Math.round(off.y + window.innerHeight * 0.48),
+        });
+        await sleep(300);
+      }
       await cdpTypeText(plainText);
       await sleep(1000);
       pasted = await waitBodyGrow(beforeLen, 3000);
@@ -712,13 +727,15 @@
     // 5) 마지막: 예전 합성 이벤트 방식
     if (!pasted) {
       await log('키보드 입력도 비어 있어 마지막 방법을 시도합니다.');
-      const t2 = editableOf(findBodyEl() || el);
-      clickEl(t2);
-      placeCaretEnd(t2);
-      await sleep(200);
-      firePaste(t2, pasteHtml, plainText);
-      pasted = await waitBodyGrow(beforeLen, 8000);
-      if (pasted) how = '이벤트 방식';
+      const t2 = editableOf(findBodyEl() || el || document.activeElement);
+      if (t2 && !isInsideTitle(t2)) {
+        clickEl(t2);
+        placeCaretEnd(t2);
+        await sleep(200);
+        firePaste(t2, pasteHtml, plainText);
+        pasted = await waitBodyGrow(beforeLen, 8000);
+        if (pasted) how = '이벤트 방식';
+      }
     }
 
     if (!pasted) throw new Error('본문이 입력되지 않았습니다.');
