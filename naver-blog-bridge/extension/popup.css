@@ -151,7 +151,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.2px; }
   border-bottom: 1px solid #f6f7f8;
 }
 .list li:last-child { border-bottom: 0; }
-.list .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list .name { flex: 1; min-width: 0; white-space: normal; word-break: break-word; }
 .list .retry {
   border: 1px solid var(--line);
   background: #fff;

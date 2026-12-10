@@ -369,7 +369,7 @@
     if (!el || !el.closest) return false;
     if (el.closest('.se-documentTitle, .se-title-text, [data-a11y-title="제목"]')) return true;
     const t = findTitleEl();
-    if (t && (t === el || t.contains(el) || el.contains(t))) return true;
+    if (t && (t === el || t.contains(el))) return true;
     return false;
   }
 
@@ -436,9 +436,19 @@
     if (comps.length) {
       return comps.map((c) => textOf(c)).join('\n').trim();
     }
-    const fallback = Array.from(document.querySelectorAll('.se-main-container [contenteditable="true"], [contenteditable="true"]'))
+    const fallback = Array.from(document.querySelectorAll('.se-main-container .se-component, .se-main-container [contenteditable="true"], [contenteditable="true"]'))
       .filter((el) => !isInsideTitle(el));
-    return fallback.map((c) => textOf(c)).join('\n').trim();
+    if (fallback.length) {
+      return fallback.map((c) => textOf(c)).join('\n').trim();
+    }
+    const mc = document.querySelector('.se-main-container');
+    if (mc) {
+      const t = textOf(mc);
+      const tEl = findTitleEl();
+      const tt = tEl ? textOf(tEl) : '';
+      return tt && t.startsWith(tt) ? t.slice(tt.length).trim() : t;
+    }
+    return '';
   }
 
   function imageCount() {
@@ -601,7 +611,7 @@
     const plainText = String(plain || '') || htmlToPlain(htmlText);
     if (!htmlText && !plainText) return true;
 
-    let el = await waitFor(findBodyEl, 10000, 400);
+    let el = await waitFor(findBodyEl, 5000, 400);
     if (!el) {
       const tEl = findTitleEl();
       if (tEl) {
@@ -609,17 +619,21 @@
         await sleep(200);
         await cdpKey('Enter');
         await sleep(400);
-        const tr = tEl.getBoundingClientRect();
-        if (tr.width > 0 && tr.height > 0 && !findBodyEl()) {
-          await cdpClickPoint(tr.left + Math.min(120, tr.width / 2), tr.bottom + 80);
-          await sleep(350);
+        el = findBodyEl();
+        if (!el) {
+          const tr = tEl.getBoundingClientRect();
+          const cx = Math.max(150, Math.round(window.innerWidth * 0.5));
+          const cy = tr.height > 0 ? Math.min(window.innerHeight - 100, Math.round(tr.bottom + 100)) : Math.round(window.innerHeight * 0.45);
+          await cdpClickPoint(cx, cy);
+          await sleep(400);
+          el = findBodyEl() || (document.activeElement && !isInsideTitle(document.activeElement) ? document.activeElement : null);
         }
       }
-      el = await waitFor(findBodyEl, 10000, 400);
     }
-    if (!el || isInsideTitle(el)) {
-      const diag = `comp=${document.querySelectorAll('.se-component').length}, text=${document.querySelectorAll('.se-component.se-text').length}, p=${document.querySelectorAll('.se-text-paragraph').length}, ce=${document.querySelectorAll('[contenteditable="true"]').length}, title=${!!findTitleEl()}`;
-      throw new Error(`제목 밖 본문 입력 칸을 찾지 못했습니다. (${diag})`);
+    if (!el) {
+      await log('본문 영역을 좌표 클릭으로 직접 활성화합니다.');
+      await cdpClickPoint(Math.round(window.innerWidth * 0.5), Math.round(window.innerHeight * 0.48));
+      await sleep(400);
     }
 
     const existing = bodyText();
@@ -636,20 +650,22 @@
     }
 
     // 1) 본문 첫 문단을 진짜 마우스로 클릭 → 커서를 그 칸에 둔다
-    const bph = document.querySelector('.se-component.se-text .se-placeholder');
-    if (bph && isVisible(bph)) await press(bph);
-    await press(editableOf(firstBodyEl() || el));
-    await sleep(350);
+    if (el) {
+      const bph = document.querySelector('.se-component.se-text .se-placeholder');
+      if (bph && isVisible(bph)) await press(bph);
+      await press(editableOf(firstBodyEl() || el));
+      await sleep(350);
 
-    // 회색 자리표시자(“본문을 입력하세요”)를 걷어내고 커서를 문단 맨 앞에
-    try {
-      const t0 = editableOf(firstBodyEl() || el);
-      if (t0) {
-        stripPlaceholder(t0);
-        placeCaretStart(t0);
-      }
-    } catch (e) { /* 무시 */ }
-    await sleep(120);
+      // 회색 자리표시자(“본문을 입력하세요”)를 걷어내고 커서를 문단 맨 앞에
+      try {
+        const t0 = editableOf(firstBodyEl() || el);
+        if (t0) {
+          stripPlaceholder(t0);
+          placeCaretStart(t0);
+        }
+      } catch (e) { /* 무시 */ }
+      await sleep(120);
+    }
 
     const beforeLen = normLen(bodyText());
     const pasteHtml = htmlText || `<p>${escapeHtml(plainText).replace(/\n/g, '<br>')}</p>`;
