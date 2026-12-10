@@ -648,8 +648,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         await setStatus('done', msg.message || label, { postId: id, url: msg.url || '', mode: msg.mode });
         await addLog(`${label}: ${id}${msg.url ? ' — ' + msg.url : ''}`);
         await notify(label, ((st.currentPost && st.currentPost.title) || id) + (msg.url ? `\n${msg.url}` : ''));
-        // 끝난 글쓰기 탭은 정리 (결과 링크는 팝업과 알림에 남음)
-        if (typeof tabId === 'number') {
+        // 발행 완료 시에만 끝난 글쓰기 탭 정리 (임시저장은 경고창 방지를 위해 탭 유지)
+        if (typeof tabId === 'number' && msg.mode !== 'draft') {
           setTimeout(() => { chrome.tabs.remove(tabId).catch(() => {}); }, 2500);
         }
       } else {

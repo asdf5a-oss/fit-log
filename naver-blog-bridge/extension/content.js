@@ -390,16 +390,13 @@
       '.se-content [contenteditable="true"]',
       '.se-module-text .se-text-paragraph',
       '.se-component [contenteditable="true"]',
-      '.se-text-paragraph',
-      '[contenteditable="true"]',
     ];
     for (const s of selectors) {
-      const list = Array.from(document.querySelectorAll(s)).filter((el) => !isInsideTitle(el) && isVisible(el));
-      if (list.length) return list[list.length - 1];
-    }
-    // isVisible 체크 없이도 제목 밖 요소가 있으면 반환 (빈 문단은 height가 작을 수 있음)
-    for (const s of selectors) {
-      const list = Array.from(document.querySelectorAll(s)).filter((el) => !isInsideTitle(el));
+      const list = Array.from(document.querySelectorAll(s)).filter((el) => {
+        if (isInsideTitle(el) || !isVisible(el)) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 120;
+      });
       if (list.length) return list[list.length - 1];
     }
     const phs = Array.from(document.querySelectorAll('.se-placeholder')).filter((el) => !isInsideTitle(el) && isVisible(el));
@@ -420,15 +417,13 @@
       '.se-content [contenteditable="true"]',
       '.se-module-text .se-text-paragraph',
       '.se-component [contenteditable="true"]',
-      '.se-text-paragraph',
-      '[contenteditable="true"]',
     ];
     for (const s of selectors) {
-      const el = Array.from(document.querySelectorAll(s)).find((n) => !isInsideTitle(n) && isVisible(n));
-      if (el) return el;
-    }
-    for (const s of selectors) {
-      const el = Array.from(document.querySelectorAll(s)).find((n) => !isInsideTitle(n));
+      const el = Array.from(document.querySelectorAll(s)).find((n) => {
+        if (isInsideTitle(n) || !isVisible(n)) return false;
+        const r = n.getBoundingClientRect();
+        return r.width > 120;
+      });
       if (el) return el;
     }
     const ph = Array.from(document.querySelectorAll('.se-placeholder')).find((n) => !isInsideTitle(n) && isVisible(n));
@@ -606,17 +601,19 @@
     const plainText = String(plain || '') || htmlToPlain(htmlText);
     if (!htmlText && !plainText) return true;
 
-    let el = await waitFor(findBodyEl, 15000, 400);
+    let el = await waitFor(findBodyEl, 10000, 400);
     if (!el) {
       const tEl = findTitleEl();
       if (tEl) {
+        await press(editableOf(tEl));
+        await sleep(200);
+        await cdpKey('Enter');
+        await sleep(400);
         const tr = tEl.getBoundingClientRect();
-        if (tr.width > 0 && tr.height > 0) {
-          await cdpClickPoint(tr.left + Math.min(80, tr.width / 2), tr.bottom + 80);
+        if (tr.width > 0 && tr.height > 0 && !findBodyEl()) {
+          await cdpClickPoint(tr.left + Math.min(120, tr.width / 2), tr.bottom + 80);
           await sleep(350);
         }
-        await cdpKey('Tab');
-        await sleep(350);
       }
       el = await waitFor(findBodyEl, 10000, 400);
     }
