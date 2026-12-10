@@ -365,12 +365,16 @@
     return null;
   }
 
-  function textComponents() {
-    return Array.from(document.querySelectorAll('.se-component.se-text'));
+  function isInsideTitle(el) {
+    if (!el || !el.closest) return false;
+    if (el.closest('.se-documentTitle, .se-title-text, [data-a11y-title="제목"]')) return true;
+    const t = findTitleEl();
+    if (t && (t === el || t.contains(el) || el.contains(t))) return true;
+    return false;
   }
 
-  function isInsideTitle(el) {
-    return !!(el && el.closest && el.closest('.se-documentTitle, .se-title-text, [data-a11y-title="제목"]'));
+  function textComponents() {
+    return Array.from(document.querySelectorAll('.se-component.se-text')).filter((c) => !isInsideTitle(c));
   }
 
   function findBodyEl() {
@@ -386,25 +390,29 @@
       '.se-content [contenteditable="true"]',
       '.se-module-text .se-text-paragraph',
       '.se-component [contenteditable="true"]',
+      '.se-text-paragraph',
       '[contenteditable="true"]',
     ];
     for (const s of selectors) {
       const list = Array.from(document.querySelectorAll(s)).filter((el) => !isInsideTitle(el) && isVisible(el));
       if (list.length) return list[list.length - 1];
     }
+    // isVisible 체크 없이도 제목 밖 요소가 있으면 반환 (빈 문단은 height가 작을 수 있음)
+    for (const s of selectors) {
+      const list = Array.from(document.querySelectorAll(s)).filter((el) => !isInsideTitle(el));
+      if (list.length) return list[list.length - 1];
+    }
     const phs = Array.from(document.querySelectorAll('.se-placeholder')).filter((el) => !isInsideTitle(el) && isVisible(el));
     if (phs.length) return phs[phs.length - 1];
-    const ps = document.querySelectorAll('.se-text-paragraph');
-    if (ps.length) return ps[ps.length - 1];
-    return document.querySelector('.se-component [contenteditable="true"]');
+    return null;
   }
 
   // 본문 첫 문단 (새 글에서는 비어 있는 첫 번째 입력 칸)
   function firstBodyEl() {
-    const comp = document.querySelector('.se-component.se-text');
-    if (comp) {
-      const ps = comp.querySelectorAll('.se-text-paragraph');
-      return ps.length ? ps[0] : comp;
+    const comps = textComponents();
+    if (comps.length) {
+      const ps = comps[0].querySelectorAll('.se-text-paragraph');
+      return ps.length ? ps[0] : comps[0];
     }
     const selectors = [
       '.se-main-container .se-text-paragraph',
@@ -412,15 +420,20 @@
       '.se-content [contenteditable="true"]',
       '.se-module-text .se-text-paragraph',
       '.se-component [contenteditable="true"]',
+      '.se-text-paragraph',
       '[contenteditable="true"]',
     ];
     for (const s of selectors) {
       const el = Array.from(document.querySelectorAll(s)).find((n) => !isInsideTitle(n) && isVisible(n));
       if (el) return el;
     }
+    for (const s of selectors) {
+      const el = Array.from(document.querySelectorAll(s)).find((n) => !isInsideTitle(n));
+      if (el) return el;
+    }
     const ph = Array.from(document.querySelectorAll('.se-placeholder')).find((n) => !isInsideTitle(n) && isVisible(n));
     if (ph) return ph;
-    return document.querySelector('.se-text-paragraph') || document.querySelector('.se-component [contenteditable="true"]');
+    return null;
   }
 
   function bodyText() {
@@ -607,9 +620,9 @@
       }
       el = await waitFor(findBodyEl, 10000, 400);
     }
-    if (!el) {
+    if (!el || isInsideTitle(el)) {
       const diag = `comp=${document.querySelectorAll('.se-component').length}, text=${document.querySelectorAll('.se-component.se-text').length}, p=${document.querySelectorAll('.se-text-paragraph').length}, ce=${document.querySelectorAll('[contenteditable="true"]').length}, title=${!!findTitleEl()}`;
-      throw new Error(`본문 입력 칸을 찾지 못했습니다. (${diag})`);
+      throw new Error(`제목 밖 본문 입력 칸을 찾지 못했습니다. (${diag})`);
     }
 
     const existing = bodyText();
