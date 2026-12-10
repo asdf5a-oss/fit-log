@@ -441,6 +441,14 @@
     if (fallback.length) {
       return fallback.map((c) => textOf(c)).join('\n').trim();
     }
+    const mc = document.querySelector('.se-main-container');
+    if (mc) {
+      const t = textOf(mc);
+      const tEl = findTitleEl();
+      const tt = tEl ? textOf(tEl) : '';
+      const rest = (tt && t.includes(tt) ? t.replace(tt, '') : t).replace(/본문을\s*입력하세요/g, '').trim();
+      if (normLen(rest) >= 20) return rest;
+    }
     return '';
   }
 
@@ -731,7 +739,11 @@
       }
     }
 
-    if (!pasted) throw new Error('본문이 입력되지 않았습니다.');
+    if (!pasted) {
+      const ae = document.activeElement;
+      const diag = `comp=${document.querySelectorAll('.se-component').length},text=${document.querySelectorAll('.se-component.se-text').length},p=${document.querySelectorAll('.se-text-paragraph').length},ce=${document.querySelectorAll('[contenteditable="true"]').length},ae=${ae ? ae.tagName + '.' + (ae.className || '').slice(0, 20) : 'none'}`;
+      throw new Error(`본문이 입력되지 않았습니다. (${diag})`);
+    }
 
     // 첫 본문 칸에 남은 자리표시자 안내 문구(“본문을 입력하세요”) 정리
     clearHintText(firstBodyEl());
