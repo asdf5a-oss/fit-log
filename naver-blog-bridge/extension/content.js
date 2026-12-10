@@ -822,26 +822,26 @@
   }
 
   async function openMoreMenu() {
-    const more = await findButtonByTexts([/^더보기$/, /^메뉴$/, /^⋯$/, /^\.\.\.$/, /^설정$/, /^저장$/]);
+    const more = await findButtonByTexts([/^더보기$/, /^메뉴$/, /^⋯$/, /^\.\.\.$/, /^설정$/]);
     if (more) { await press(more); await sleep(1000); return true; }
     return false;
   }
 
   async function saveDraft() {
     await status('working', '임시저장을 누르는 중…');
-    let btn = await findButtonByTexts([/^임시\s*저장$/, /^임시저장$/]);
+    let btn = await findButtonByTexts([/^저장$/, /^임시\s*저장$/, /^임시저장$/, /^저장하기$/]);
     if (!btn) {
       await openMoreMenu();
-      btn = await findButtonByTexts([/^임시\s*저장$/, /^임시저장$/]);
+      btn = await findButtonByTexts([/^저장$/, /^임시\s*저장$/, /^임시저장$/, /^저장하기$/]);
     }
-    if (!btn) throw new Error('임시저장 버튼을 찾지 못했습니다. (화면이 바뀌었을 수 있습니다)');
+    if (!btn) throw new Error('임시저장(저장) 버튼을 찾지 못했습니다. (화면이 바뀌었을 수 있습니다)');
     await press(btn);
     await sleep(2500);
     await confirmDialogs();
     await sleep(1500);
     let saved = await waitFor(
-      () => /임시\s*저장.*(되었|완료|함)|저장되었습니다/.test(document.body.innerText || ''),
-      6000, 600
+      () => /임시\s*저장.*(되었|완료|함)|저장되었습니다|저장\s*완료/.test(document.body.innerText || ''),
+      5000, 500
     );
     if (!saved) {
       await log('임시저장 반응이 없어 한 번 더 시도합니다.');
