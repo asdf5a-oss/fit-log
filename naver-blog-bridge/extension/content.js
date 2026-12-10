@@ -369,6 +369,10 @@
     return Array.from(document.querySelectorAll('.se-component.se-text'));
   }
 
+  function isInsideTitle(el) {
+    return !!(el && el.closest && el.closest('.se-documentTitle, .se-title-text, [data-a11y-title="제목"]'));
+  }
+
   function findBodyEl() {
     const comps = textComponents();
     if (comps.length) {
@@ -376,6 +380,20 @@
       const ps = last.querySelectorAll('.se-text-paragraph');
       return ps.length ? ps[ps.length - 1] : last;
     }
+    const selectors = [
+      '.se-main-container .se-text-paragraph',
+      '.se-main-container [contenteditable="true"]',
+      '.se-content [contenteditable="true"]',
+      '.se-module-text .se-text-paragraph',
+      '.se-component [contenteditable="true"]',
+      '[contenteditable="true"]',
+    ];
+    for (const s of selectors) {
+      const list = Array.from(document.querySelectorAll(s)).filter((el) => !isInsideTitle(el) && isVisible(el));
+      if (list.length) return list[list.length - 1];
+    }
+    const phs = Array.from(document.querySelectorAll('.se-placeholder')).filter((el) => !isInsideTitle(el) && isVisible(el));
+    if (phs.length) return phs[phs.length - 1];
     const ps = document.querySelectorAll('.se-text-paragraph');
     if (ps.length) return ps[ps.length - 1];
     return document.querySelector('.se-component [contenteditable="true"]');
@@ -388,14 +406,31 @@
       const ps = comp.querySelectorAll('.se-text-paragraph');
       return ps.length ? ps[0] : comp;
     }
+    const selectors = [
+      '.se-main-container .se-text-paragraph',
+      '.se-main-container [contenteditable="true"]',
+      '.se-content [contenteditable="true"]',
+      '.se-module-text .se-text-paragraph',
+      '.se-component [contenteditable="true"]',
+      '[contenteditable="true"]',
+    ];
+    for (const s of selectors) {
+      const el = Array.from(document.querySelectorAll(s)).find((n) => !isInsideTitle(n) && isVisible(n));
+      if (el) return el;
+    }
+    const ph = Array.from(document.querySelectorAll('.se-placeholder')).find((n) => !isInsideTitle(n) && isVisible(n));
+    if (ph) return ph;
     return document.querySelector('.se-text-paragraph') || document.querySelector('.se-component [contenteditable="true"]');
   }
 
   function bodyText() {
-    return textComponents()
-      .map((c) => textOf(c))
-      .join('\n')
-      .trim();
+    const comps = textComponents();
+    if (comps.length) {
+      return comps.map((c) => textOf(c)).join('\n').trim();
+    }
+    const fallback = Array.from(document.querySelectorAll('.se-main-container [contenteditable="true"], [contenteditable="true"]'))
+      .filter((el) => !isInsideTitle(el));
+    return fallback.map((c) => textOf(c)).join('\n').trim();
   }
 
   function imageCount() {
@@ -558,8 +593,24 @@
     const plainText = String(plain || '') || htmlToPlain(htmlText);
     if (!htmlText && !plainText) return true;
 
-    const el = await waitFor(findBodyEl, 25000, 500);
-    if (!el) throw new Error('본문 입력 칸을 찾지 못했습니다.');
+    let el = await waitFor(findBodyEl, 15000, 400);
+    if (!el) {
+      const tEl = findTitleEl();
+      if (tEl) {
+        const tr = tEl.getBoundingClientRect();
+        if (tr.width > 0 && tr.height > 0) {
+          await cdpClickPoint(tr.left + Math.min(80, tr.width / 2), tr.bottom + 80);
+          await sleep(350);
+        }
+        await cdpKey('Tab');
+        await sleep(350);
+      }
+      el = await waitFor(findBodyEl, 10000, 400);
+    }
+    if (!el) {
+      const diag = `comp=${document.querySelectorAll('.se-component').length}, text=${document.querySelectorAll('.se-component.se-text').length}, p=${document.querySelectorAll('.se-text-paragraph').length}, ce=${document.querySelectorAll('[contenteditable="true"]').length}, title=${!!findTitleEl()}`;
+      throw new Error(`본문 입력 칸을 찾지 못했습니다. (${diag})`);
+    }
 
     const existing = bodyText();
     if (normLen(existing) > 0) {
