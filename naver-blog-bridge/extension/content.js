@@ -619,12 +619,56 @@
     let ae = null;
     try { ae = document.activeElement; } catch (e) { ae = null; }
     if (!ae) return null;
-    if (ae.isContentEditable) return ae;
-    const up = ae.closest && ae.closest('[contenteditable="true"]');
+    if (ae.isContentEditable || ae.tagName === 'TEXTAREA') return ae;
+    const up = ae.closest && ae.closest('[contenteditable="true"], textarea');
     if (up) return up;
-    const down = ae.querySelector && ae.querySelector('[contenteditable="true"]');
+    const down = ae.querySelector && ae.querySelector('[contenteditable="true"], textarea');
     if (down) return down;
     return null;
+  }
+
+  /* 편집 칸을 클래스 이름에 기대지 않고 찾는다 (네이버 에디터가 개편돼도 동작) */
+  function editorCandidates() {
+    const out = [];
+    const push = (el) => {
+      if (!el || out.indexOf(el) >= 0) return;
+      try { if (!isVisible(el)) return; } catch (e) { return; }
+      const r = el.getBoundingClientRect();
+      if (r.width < 120 || r.height < 12) return;
+      out.push(el);
+    };
+    const list = Array.from(document.querySelectorAll('textarea, [contenteditable="true"]'));
+    // 문서에 나온 순서대로 (제목이 먼저, 본문이 다음)
+    list.forEach((el) => {
+      // contenteditable 안에 또 다른 contenteditable 이 있으면 바깥 것만
+      let p = el.parentElement;
+      let nested = false;
+      while (p) {
+        if (p.getAttribute && p.getAttribute('contenteditable') === 'true') { nested = true; break; }
+        p = p.parentElement;
+      }
+      if (!nested) push(el);
+    });
+    return out;
+  }
+
+  function editorText(el) {
+    if (!el) return '';
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') return String(el.value || '');
+    return String(el.innerText || el.textContent || '');
+  }
+
+  function setNativeValue(el, value) {
+    try {
+      const proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+      const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+      desc.set.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 
   function bodyParagraphs() {
@@ -637,7 +681,7 @@
     return out;
   }
 
-  // 클래스 이름에 기대지 않는 '화면에 보이는 글자 수' — 검증용
+  // 클래스에 기대지 않는 화면 글자 수(진단용)
   function pageLen() {
     const b = document.body;
     if (!b) return 0;
@@ -649,40 +693,46 @@
     return t ? normText(textOf(t)).length : 0;
   }
 
-  // 편집 영역으로 커서를 옮긴다. 성공하면 true.
+  // 본문으로 쓸 편집 칸을 고른다 (제목 칸은 제외)
+  function pickBodyEditors() {
+    const titleEl = findTitleEl();
+    const titleEditable = titleEl ? editableOf(titleEl) : null;
+    return editorCandidates().filter((el) => {
+      if (titleEditable && (el === titleEditable || el.contains(titleEditable) || titleEditable.contains(el))) return false;
+      if (isInsideTitle(el)) return false;
+      return true;
+    });
+  }
+
   async function focusEditorArea() {
-    // 1) 본문 문단이 이미 있으면 그 첫 문단을 클릭
-    const paras = bodyParagraphs();
-    if (paras.length) {
-      const el = editableOf(paras[0]) || paras[0];
+    // 1) 제목이 아닌 편집 칸을 클릭
+    const cands = pickBodyEditors();
+    if (cands.length) {
+      const el = cands[0];
       await press(el);
-      await sleep(380);
-      if (focusedEditable() && !titleActive()) {
+      await sleep(350);
+      if (focusedEditable()) {
         try { placeCaretStart(el); } catch (e) { /* 무시 */ }
         return true;
       }
     }
-    // 2) 제목 끝에서 Enter → 본문 문단이 생기고 커서가 내려간다
+    // 2) 제목 끝에서 Enter
     const tEl = editableOf(findTitleEl());
-    if (tEl && tEl.isContentEditable) {
+    if (tEl) {
       await press(tEl);
       await sleep(250);
       try { placeCaretEnd(tEl); } catch (e) { /* 무시 */ }
       await sleep(120);
       await cdpKeyPress('Enter');
       await sleep(800);
-      if (focusedEditable()) return true; // 한 칸짜리 편집기면 여기서 바로 본문 위치다
+      if (focusedEditable()) return true;
     }
-    // 3) 화면 폭을 크게 차지하는 편집 영역을 클릭
-    const big = Array.from(document.querySelectorAll('[contenteditable="true"]'))
-      .filter((el) => isVisible(el) && el.getBoundingClientRect().width > 300)[0];
+    // 3) 폭이 큰 편집 칸
+    const big = editorCandidates()[0];
     if (big) {
       await press(big);
       await sleep(400);
-      if (focusedEditable()) {
-        try { placeCaretEnd(big); } catch (e) { /* 무시 */ }
-        return true;
-      }
+      if (focusedEditable()) return true;
     }
     return false;
   }
@@ -692,64 +742,98 @@
     const plainText = String(plain || '') || htmlToPlain(htmlText);
     if (!htmlText && !plainText) return true;
 
-    await waitFor(() => hasEditor(), 25000, 500);
+    // 편집기가 실제로 그려질 때까지 기다린다 (껍데기만 보고 시작하지 않게)
+    await waitFor(() => editorCandidates().length > 0, 25000, 500);
+    await sleep(1500);
 
     const wantLen = normLen(plainText);
     const pasteHtml = htmlText || `<p>${escapeHtml(plainText).replace(/\n/g, '<br>')}</p>`;
     const title0 = titleLen();
-    const pageStart = pageLen();
 
     let how = '';
-    let singleMode = false;
-    let growth = 0;
+    let target = null;
 
     for (let attempt = 1; attempt <= 3 && !how; attempt += 1) {
-      if (!(await focusEditorArea())) {
-        await log(`편집 영역에 커서를 두지 못했습니다. (시도 ${attempt})`);
-        await sleep(600);
+      const cands = pickBodyEditors();
+      target = cands.length ? cands[0] : null;
+
+      // 편집 칸이 제목 하나뿐이면 → 제목 끝에서 Enter 로 본문 칸을 만든다
+      if (!target) {
+        const ok = await focusEditorArea();
+        if (!ok) { await sleep(600); continue; }
+        const after = pickBodyEditors();
+        target = after.length ? after[0] : null;
+        if (!target) {
+          // 한 칸짜리 편집기: 커서가 제목 칸 안이면 그 칸에 이어서 쓴다
+          const fe = focusedEditable();
+          if (fe) target = fe;
+        }
+      } else {
+        await press(target);
+        await sleep(350);
+      }
+
+      if (!target) {
+        await log(`본문 칸을 찾지 못했습니다. (시도 ${attempt}, 편집칸 ${editorCandidates().length}개)`);
         continue;
       }
 
-      singleMode = focusedEditable() === editableOf(findTitleEl());
-      const before = pageLen();
-      if (attempt === 1) growth = 0;
+      const isField = target.tagName === 'TEXTAREA' || target.tagName === 'INPUT';
+      const before = normLen(editorText(target));
 
-      // 1순위: 브라우저의 진짜 편집 명령(insertHTML) — 서식까지 그대로 들어간다
-      try { document.execCommand('insertHTML', false, pasteHtml); } catch (e) { /* 무시 */ }
-      if (await waitFor(() => pageLen() > before + 20, 2500, 200)) { how = 'HTML 입력'; break; }
+      if (isField) {
+        // textarea/input: 값을 직접 넣는다
+        const merged = (target.value ? String(target.value) + '\n' : '') + plainText;
+        if (setNativeValue(target, merged) && normLen(editorText(target)) > before + 20) {
+          how = '입력칸';
+          break;
+        }
+        target.focus();
+        await cdpTypeText(plainText);
+        await sleep(800);
+        if (normLen(editorText(target)) > before + 20) { how = '키보드 입력'; break; }
+      } else {
+        try { target.focus(); } catch (e) { /* 무시 */ }
+        try { placeCaretStart(target); } catch (e) { /* 무시 */ }
+        await sleep(200);
 
-      // 2순위: 같은 명령으로 글자만이라도
-      try { document.execCommand('insertText', false, plainText); } catch (e) { /* 무시 */ }
-      if (await waitFor(() => pageLen() > before + 20, 2500, 200)) { how = '글자 입력'; break; }
+        try { document.execCommand('insertHTML', false, pasteHtml); } catch (e) { /* 무시 */ }
+        if (await waitFor(() => normLen(editorText(target)) > before + 20, 2500, 200)) { how = 'HTML 입력'; break; }
 
-      // 3순위: 진짜 키보드로 쳐 넣기
-      await cdpTypeText(plainText);
-      await sleep(1200);
-      if (await waitFor(() => pageLen() > before + 20, 5000, 300)) { how = '키보드 입력'; break; }
+        try { document.execCommand('insertText', false, plainText); } catch (e) { /* 무시 */ }
+        if (await waitFor(() => normLen(editorText(target)) > before + 20, 2500, 200)) { how = '글자 입력'; break; }
 
-      // 4순위: 클립보드 붙여넣기
-      if (await writeClipboardHtml(pasteHtml, plainText)) {
-        if (await cdpPasteNow()) {
-          if (await waitFor(() => pageLen() > before + 20, 3000, 300)) { how = '붙여넣기'; break; }
+        await cdpTypeText(plainText);
+        await sleep(1000);
+        if (await waitFor(() => normLen(editorText(target)) > before + 20, 5000, 300)) { how = '키보드 입력'; break; }
+
+        if (await writeClipboardHtml(pasteHtml, plainText)) {
+          if (await cdpPasteNow()) {
+            if (await waitFor(() => normLen(editorText(target)) > before + 20, 3000, 300)) { how = '붙여넣기'; break; }
+          }
         }
       }
       await sleep(500);
     }
 
     if (!how) {
-      const ces = Array.from(document.querySelectorAll('[contenteditable="true"]'))
-        .map((el) => String(el.className || el.tagName).slice(0, 28)).slice(0, 3).join('|');
-      throw new Error(`본문이 입력되지 않았습니다. (url=${String(location.href).slice(0, 70)}, ce=${ces || 'none'}, 길이=${pageLen()})`);
+      const info = editorCandidates()
+        .map((el) => `${el.tagName}.${String(el.className || '').slice(0, 14)}(${Math.round(el.getBoundingClientRect().width)}x${Math.round(el.getBoundingClientRect().height)})`)
+        .slice(0, 4).join(' ');
+      throw new Error(`본문이 입력되지 않았습니다. (url=${String(location.href).slice(0, 60)}, 칸=${editorCandidates().length}, ${info}, 길이=${pageLen()})`);
     }
 
-    // 제목 칸으로 새지 않았는지 (제목 칸과 본문 칸이 따로 있을 때만 확인)
-    if (!singleMode && title0 > 0 && titleLen() > title0 + 20) {
-      throw new Error('본문이 제목 칸으로 들어가 저장하지 않았습니다.');
+    // 제목 칸이 크게 늘었으면(본문이 제목으로 샌 경우) 저장하지 않는다.
+    // 단, 제목과 본문이 한 칸인 에디터면 늘어나는 게 정상이라 건너뛴다.
+    const titleNow = titleLen();
+    const sameAsTitle = !!(target && editableOf(findTitleEl()) === target);
+    if (!sameAsTitle && title0 > 0 && titleNow > title0 + 40) {
+      throw new Error(`본문이 제목 칸으로 들어가 저장하지 않았습니다. (제목 ${title0}→${titleNow}자)`);
     }
 
-    const grown = pageLen() - pageStart;
-    if (wantLen > 200 && grown < wantLen * 0.5) {
-      throw new Error(`본문이 일부만 들어갔습니다 (${grown.toLocaleString()}자). 저장하지 않았습니다.`);
+    const gotLen = normLen(editorText(target));
+    if (wantLen > 200 && gotLen < wantLen * 0.5) {
+      throw new Error(`본문이 일부만 들어갔습니다 (${gotLen.toLocaleString()}자). 저장하지 않았습니다.`);
     }
 
     clearHintText(firstBodyEl());
@@ -761,7 +845,7 @@
       });
     });
 
-    await log(`본문 입력 완료 (${how} · 화면 글자 ${pageLen().toLocaleString()}자)`);
+    await log(`본문 입력 완료 (${how} · ${gotLen.toLocaleString()}자)`);
     return true;
   }
 
