@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "네이버 블로그 자동 발행 브리지",
   "short_name": "블로그 브리지",
-  "version": "2.0.9",
+  "version": "2.1.0",
   "description": "GitHub에 올려 둔 글을 내 PC의 크롬이 네이버 블로그에 자동으로 발행합니다. (평생 무료)",
   "permissions": [
     "alarms",
@@ -10,6 +10,7 @@
     "tabs",
     "scripting",
     "notifications",
+    "clipboardWrite",
     "debugger"
   ],
   "host_permissions": [

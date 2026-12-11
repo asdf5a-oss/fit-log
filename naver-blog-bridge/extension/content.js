@@ -607,44 +607,78 @@
     }
   }
 
+  // 제목 칸에 커서가 있는지 (본문에 글이 제목으로 새는 사고를 막는 안전장치)
+  function titleActive() {
+    let ae = null;
+    try { ae = document.activeElement; } catch (e) { ae = null; }
+    if (!ae) return false;
+    return isInsideTitle(ae);
+  }
+
+  function bodyParagraphs() {
+    const out = [];
+    textComponents().forEach((c) => {
+      const ps = c.querySelectorAll('.se-text-paragraph');
+      if (ps.length) ps.forEach((p) => out.push(p));
+      else out.push(c);
+    });
+    return out;
+  }
+
+  // 제목 칸에서 Enter → 스마트에디터가 본문 첫 문단을 만들고 커서를 그리로 옮긴다.
+  async function enterBodyFromTitle() {
+    const tEl = editableOf(findTitleEl());
+    if (!tEl) return false;
+    await press(tEl);
+    await sleep(250);
+    try { placeCaretEnd(tEl); } catch (e) { /* 무시 */ }
+    await sleep(120);
+    await cdpKeyPress('Enter');
+    await sleep(650);
+    if (!titleActive()) return true;
+    await cdpKeyPress('ArrowDown');
+    await sleep(350);
+    return !titleActive();
+  }
+
+  async function focusBody() {
+    const paras = bodyParagraphs();
+    if (paras.length) {
+      const el = editableOf(paras[0]) || paras[0];
+      await press(el);
+      await sleep(380);
+      if (!titleActive()) {
+        try { placeCaretStart(el); } catch (e) { /* 무시 */ }
+        return true;
+      }
+    }
+    if (await enterBodyFromTitle()) return true;
+    const off = frameOffset();
+    const tEl = findTitleEl();
+    let y = window.innerHeight * 0.45;
+    if (tEl) {
+      const tr = tEl.getBoundingClientRect();
+      y = Math.min(tr.bottom + 90, window.innerHeight - 120);
+    }
+    await cdpClickPoint({ x: Math.round(off.x + window.innerWidth * 0.5), y: Math.round(off.y + y) });
+    await sleep(450);
+    return !titleActive();
+  }
+
+  // 실제 편집 명령을 실행하고 본문이 늘었는지 확인한다.
+  async function tryInsert(fn, beforeLen, waitMs) {
+    try { fn(); } catch (e) { /* 무시 */ }
+    return !!(await waitFor(() => normLen(bodyText()) > beforeLen, waitMs || 3000, 250));
+  }
+
   async function fillBody(html, plain) {
     const htmlText = String(html || '');
     const plainText = String(plain || '') || htmlToPlain(htmlText);
     if (!htmlText && !plainText) return true;
 
-    let el = await waitFor(findBodyEl, 5000, 400);
-    if (!el) {
-      const tEl = findTitleEl();
-      if (tEl) {
-        await press(editableOf(tEl));
-        await sleep(200);
-        await cdpKeyPress('Enter');
-        await sleep(400);
-        el = findBodyEl();
-        if (!el) {
-          const tr = tEl.getBoundingClientRect();
-          const off = frameOffset();
-          const cx = Math.round(off.x + Math.max(150, window.innerWidth * 0.5));
-          const cy = Math.round(off.y + (tr.height > 0 ? Math.min(window.innerHeight - 100, tr.bottom + 100) : window.innerHeight * 0.45));
-          await cdpClickPoint({ x: cx, y: cy });
-          await sleep(400);
-          el = findBodyEl() || (document.activeElement && !isInsideTitle(document.activeElement) ? document.activeElement : null);
-        }
-      }
-    }
-    if (!el) {
-      await log('본문 영역을 좌표 클릭으로 직접 활성화합니다.');
-      const off = frameOffset();
-      await cdpClickPoint({
-        x: Math.round(off.x + window.innerWidth * 0.5),
-        y: Math.round(off.y + window.innerHeight * 0.48),
-      });
-      await sleep(400);
-      el = findBodyEl() || (document.activeElement && !isInsideTitle(document.activeElement) ? document.activeElement : null);
-    }
+    await waitFor(() => !!(findTitleEl() || textComponents().length), 20000, 400);
 
-    const existing = bodyText();
-    if (normLen(existing) > 0) {
+    if (normLen(bodyText()) > 0) {
       // 중간에 실패해 편집기에 글이 남아 있는 경우 → 지우고 새로 넣는다 (겹치지 않게)
       await status('working', '이전에 남아 있던 본문을 지우는 중…');
       await clearBodyText();
@@ -656,99 +690,79 @@
       await log('이전에 남아 있던 본문을 지우고 새로 입력합니다.');
     }
 
-    // 1) 본문 첫 문단을 진짜 마우스로 클릭 → 커서를 그 칸에 둔다
-    if (el) {
-      const bph = document.querySelector('.se-component.se-text .se-placeholder');
-      if (bph && isVisible(bph)) await press(bph);
-      await press(editableOf(firstBodyEl() || el));
-      await sleep(350);
-
-      // 회색 자리표시자(“본문을 입력하세요”)를 걷어내고 커서를 문단 맨 앞에
-      try {
-        const t0 = editableOf(firstBodyEl() || el);
-        if (t0) {
-          stripPlaceholder(t0);
-          placeCaretStart(t0);
-        }
-      } catch (e) { /* 무시 */ }
-      await sleep(120);
-    }
-
-    const beforeLen = normLen(bodyText());
+    const titleEl = () => editableOf(findTitleEl());
+    const title0 = titleEl() ? normText(textOf(titleEl())) : '';
     const pasteHtml = htmlText || `<p>${escapeHtml(plainText).replace(/\n/g, '<br>')}</p>`;
+
     let pasted = false;
     let how = '';
 
-    // 2) 1순위: 클립보드에 HTML 을 담고 진짜 Ctrl+V
-    if (await writeClipboardHtml(pasteHtml, plainText)) {
-      if (await cdpPasteNow()) {
-        pasted = await waitBodyGrow(beforeLen, 2500);
-        if (pasted) how = '붙여넣기';
+    for (let attempt = 1; attempt <= 2 && !pasted; attempt += 1) {
+      const focused = await focusBody();
+      if (!focused) {
+        await log(`본문 칸에 커서를 두지 못했습니다. (시도 ${attempt})`);
+        continue;
       }
-    } else {
-      await log('클립보드에 담지 못해 다른 방법을 씁니다.');
-    }
+      if (titleActive()) {
+        await log('커서가 제목 칸에 있어 본문 입력을 건너뜁니다.');
+        continue;
+      }
 
-    // 3) 2순위: 숨긴 영역을 복사(execCommand('copy'))해서 진짜 Ctrl+V
-    if (!pasted) {
-      if (copyHtmlBySelection(pasteHtml)) {
-        await sleep(250);
+      const beforeLen = normLen(bodyText());
+
+      // 1순위: 브라우저의 진짜 편집 명령(insertHTML) — 서식까지 그대로 들어간다
+      if (await tryInsert(() => document.execCommand('insertHTML', false, pasteHtml), beforeLen, 3000)) {
+        pasted = true;
+        how = 'HTML 입력';
+        break;
+      }
+      await sleep(300);
+      if (titleActive()) continue;
+
+      // 2순위: 클립보드에 HTML 을 담고 진짜 Ctrl+V
+      if (await writeClipboardHtml(pasteHtml, plainText)) {
         if (await cdpPasteNow()) {
-          pasted = await waitBodyGrow(beforeLen, 2500);
-          if (pasted) how = '붙여넣기(복사)';
+          if (await waitBodyGrow(beforeLen, 3000)) {
+            pasted = true;
+            how = '붙여넣기';
+            break;
+          }
         }
       }
-    }
+      await sleep(200);
+      if (titleActive()) continue;
 
-    // 4) 3순위: 진짜 키보드로 한 줄씩 입력 (서식은 잃지만 본문은 확실히 들어감)
-    if (!pasted) {
-      await log('붙여넣기가 먹지 않아 키보드 입력으로 다시 시도합니다.');
-      const t3Target = editableOf(firstBodyEl() || el);
-      if (t3Target) {
-        await press(t3Target);
-        await sleep(300);
-        try {
-          stripPlaceholder(t3Target);
-          placeCaretStart(t3Target);
-        } catch (e) { /* 무시 */ }
-      } else {
-        const off = frameOffset();
-        await cdpClickPoint({
-          x: Math.round(off.x + window.innerWidth * 0.5),
-          y: Math.round(off.y + window.innerHeight * 0.48),
-        });
-        await sleep(300);
-      }
+      // 3순위: 진짜 키보드로 쳐 넣기 (서식은 잃지만 본문은 확실히)
       await cdpTypeText(plainText);
-      await sleep(1000);
-      pasted = await waitBodyGrow(beforeLen, 3000);
-      if (pasted) how = '키보드 입력';
+      await sleep(1200);
+      if (await waitBodyGrow(beforeLen, 5000)) {
+        pasted = true;
+        how = '키보드 입력';
+      }
     }
 
-    // 5) 마지막: 예전 합성 이벤트 방식
-    if (!pasted) {
-      await log('키보드 입력도 비어 있어 마지막 방법을 시도합니다.');
-      const t2 = editableOf(findBodyEl() || el || document.activeElement);
-      if (t2 && !isInsideTitle(t2)) {
-        clickEl(t2);
-        placeCaretEnd(t2);
-        await sleep(200);
-        firePaste(t2, pasteHtml, plainText);
-        pasted = await waitBodyGrow(beforeLen, 8000);
-        if (pasted) how = '이벤트 방식';
-      }
+    // 제목 칸으로 글이 샜는지 마지막 확인 (제목이 길어졌으면 저장하지 않는다)
+    const title1 = titleEl() ? normText(textOf(titleEl())) : '';
+    if (title1 && title0 && title1.length > title0.length + 5) {
+      throw new Error('본문이 제목 칸으로 들어가 저장하지 않았습니다.');
     }
 
     if (!pasted) {
       const ae = document.activeElement;
-      const diag = `comp=${document.querySelectorAll('.se-component').length},text=${document.querySelectorAll('.se-component.se-text').length},p=${document.querySelectorAll('.se-text-paragraph').length},ce=${document.querySelectorAll('[contenteditable="true"]').length},ae=${ae ? ae.tagName + '.' + (ae.className || '').slice(0, 20) : 'none'}`;
+      const diag = `comp=${document.querySelectorAll('.se-component').length},text=${document.querySelectorAll('.se-component.se-text').length},p=${document.querySelectorAll('.se-text-paragraph').length},ce=${document.querySelectorAll('[contenteditable="true"]').length},ae=${ae ? ae.tagName + '.' + String(ae.className || '').slice(0, 24) : 'none'}`;
       throw new Error(`본문이 입력되지 않았습니다. (${diag})`);
+    }
+
+    // 너무 적게 들어갔으면(일부만 붙은 경우) 저장하지 않는다
+    const gotLen = normLen(bodyText());
+    const wantLen = normLen(plainText);
+    if (wantLen > 200 && gotLen < wantLen * 0.6) {
+      throw new Error(`본문이 일부만 들어갔습니다 (${gotLen.toLocaleString()} / ${wantLen.toLocaleString()}자). 저장하지 않았습니다.`);
     }
 
     // 첫 본문 칸에 남은 자리표시자 안내 문구(“본문을 입력하세요”) 정리
     clearHintText(firstBodyEl());
 
-    // 붙여넣은 내용이 들어간 칸에 남아 있는 자리표시자를 정리
     textComponents().forEach((comp) => {
       const all = (comp.innerText || '').replace(/\s/g, '').length;
       comp.querySelectorAll('.se-placeholder').forEach((ph) => {
