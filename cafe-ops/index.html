@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>가산점 매장 수첩</title>
+<meta name="description" content="커피사피엔스 가산 한라원앤원점 매장 운영 수첩 — 사야 할 물품, 매장 업무, 매장 정보, 아이디·비번">
+<meta name="theme-color" content="#FBF5EA">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="가산점 수첩">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root{
+    --cream:#FBF5EA; --cream2:#F3E9D8; --card:#FFFDF8; --ink:#2B211A; --ink2:#6A5C4E;
+    --line:#E4D6C1; --line2:#EFE5D4; --line-strong:#CDBBA1;
+    --espresso:#3E2A1E; --sage:#3A664E; --sage-d:#2C4F3C; --sage-soft:#E4EEDF;
+    --on-accent:#FFFFFF; --gold:#B08540; --gold-ink:#7E5A22; --amber:#9A5B17;
+    --danger:#B23A2E; --danger-soft:#F9E5E1;
+    --shadow:0 1px 0 rgba(60,40,20,.04), 0 8px 22px rgba(90,70,40,.08);
+    --chip-on-bg:#3E2A1E; --chip-on-ink:#FBF5EA;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --cream:#191512; --cream2:#221D18; --card:#201B16; --ink:#F3EBDF; --ink2:#B7AA98;
+      --line:#3B3228; --line2:#2E271F; --line-strong:#5A4C3B;
+      --espresso:#F3EBDF; --sage:#7CBB99; --sage-d:#9AD0B0; --sage-soft:#243327;
+      --on-accent:#0F2419; --gold:#D3AC6A; --gold-ink:#E0BE84; --amber:#E0A45C;
+      --danger:#F08A7C; --danger-soft:#3A211D;
+      --shadow:0 1px 0 rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+      --chip-on-bg:#F3EBDF; --chip-on-ink:#191512;
+    }
+  }
+  *,*::before,*::after{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%}
+  html.is-locked,html.is-locked body{overflow:hidden}
+  body{
+    margin:0; background:var(--cream); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",Pretendard,"Noto Sans KR","Malgun Gothic",sans-serif;
+    font-size:16px; line-height:1.55; letter-spacing:-.01em; word-break:keep-all; overflow-wrap:anywhere;
+  }
+  button,input,select,textarea{font:inherit; color:inherit}
+  button{cursor:pointer}
+  [hidden]{display:none !important}
+  h1,h2,h3,h4{margin:0}
+
+  /* ---------- 기본 레이아웃 ---------- */
+  .wrap{max-width:680px; margin:0 auto; padding:0 16px calc(112px + env(safe-area-inset-bottom));}
+  .app-head{
+    position:sticky; top:0; z-index:20; display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:calc(12px + env(safe-area-inset-top)) 0 12px; background:var(--cream);
+  }
+  .brand small{display:block; font-size:11px; letter-spacing:.16em; font-weight:800; color:var(--gold-ink)}
+  .brand h1{font-size:23px; font-weight:800; letter-spacing:-.03em; line-height:1.25}
+  .head-right{display:flex; align-items:center; gap:2px}
+  .sync-pill{
+    height:44px; padding:0 12px; border-radius:999px; border:1px solid var(--line); background:var(--card);
+    display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; color:var(--ink2);
+  }
+  .sync-pill .dot{width:8px; height:8px; border-radius:50%; background:#9A8E7F; display:inline-block; flex:0 0 auto}
+  .sync-pill.ok .dot{background:var(--sage)}
+  .sync-pill.warn .dot{background:var(--amber)}
+
+  .panel{display:none; padding-top:4px}
+  .panel.active{display:block; animation:fadeIn .18s ease}
+  @keyframes fadeIn{from{opacity:0; transform:translateY(3px)} to{opacity:1; transform:none}}
+  .panel-head{display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin:4px 0 10px}
+  .panel-head h2{font-size:19px; letter-spacing:-.02em; font-weight:800}
+  .panel-sub{margin:3px 0 0; font-size:12.5px; color:var(--ink2)}
+  .panel-note{margin:0 0 8px; font-size:12px; color:var(--ink2)}
+
+  /* ---------- 버튼 ---------- */
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:0 16px;
+    border-radius:12px; border:1px solid transparent; font-weight:800; font-size:14px; white-space:nowrap;
+    transition:transform .12s ease, background .15s ease;
+  }
+  .btn:active{transform:scale(.97)}
+  .btn.primary{background:var(--sage); color:var(--on-accent)}
+  .btn.ghost{background:transparent; color:var(--ink); border-color:var(--line-strong)}
+  .btn.soft{background:var(--cream2); color:var(--ink); border-color:var(--line)}
+  .btn.danger-ghost{background:transparent; color:var(--danger); border-color:var(--danger)}
+  .btn.sm{padding:0 12px; font-size:13.5px; border-radius:11px}
+  .btn.grow{flex:1 1 auto}
+  .btn:disabled{opacity:.55}
+  .icon-btn{
+    width:44px; height:44px; flex:0 0 auto; border:0; border-radius:12px; background:transparent; color:var(--ink2);
+    display:inline-flex; align-items:center; justify-content:center; font-size:16px; line-height:1;
+  }
+  .icon-btn:active{background:var(--cream2)}
+  .icon-btn.sm{font-size:15px; opacity:.85}
+  .mini-btn{
+    flex:0 0 auto; min-height:44px; min-width:44px; padding:0 12px; border-radius:11px; border:1px solid var(--line-strong);
+    background:var(--cream); color:var(--ink); font-size:13px; font-weight:800;
+  }
+  .mini-btn:active{background:var(--cream2)}
+  .copy-btn{
+    min-height:44px; padding:0 16px; border-radius:12px; border:1px solid var(--sage);
+    background:var(--sage-soft); color:var(--sage-d); font-weight:800; font-size:13.5px;
+    display:inline-flex; align-items:center; gap:6px;
+  }
+  .copy-btn:active{transform:scale(.97)}
+
+  /* ---------- 카테고리 칩 ---------- */
+  .chips{
+    display:flex; gap:8px; overflow-x:auto; padding:2px 16px 10px; margin:0 -16px;
+    scrollbar-width:none; -webkit-overflow-scrolling:touch;
+  }
+  .chips::-webkit-scrollbar{display:none}
+  .chip{
+    flex:0 0 auto; display:inline-flex; align-items:center; min-height:44px; padding:0 14px; border-radius:999px;
+    border:1px solid var(--line); background:var(--card); color:var(--ink2); font-weight:700; font-size:13.5px; white-space:nowrap;
+  }
+  .chip.on{background:var(--chip-on-bg); border-color:var(--chip-on-bg); color:var(--chip-on-ink)}
+  .chip-n{
+    margin-left:6px; min-width:20px; padding:1px 6px; border-radius:999px; background:var(--cream2); color:var(--ink);
+    font-size:11.5px; font-weight:800; line-height:1.4; text-align:center;
+  }
+  .chip.on .chip-n{background:var(--sage); color:var(--on-accent)}
+
+  /* ---------- 목록 카드 ---------- */
+  .list{display:flex; flex-direction:column; gap:8px}
+  .row-card{
+    display:flex; align-items:center; gap:2px; background:var(--card); border:1px solid var(--line);
+    border-radius:14px; padding:6px 6px 6px 2px; box-shadow:var(--shadow);
+  }
+  .row-main{flex:1 1 auto; min-width:0; padding:6px 4px; border-radius:10px}
+  .row-title{font-size:15px; font-weight:700; letter-spacing:-.01em; line-height:1.4}
+  .row-sub{font-size:12.5px; color:var(--ink2); margin-top:2px; line-height:1.45}
+  .row-sub.pre{white-space:pre-line}
+  .row-card.is-done .row-title{text-decoration:line-through; color:var(--ink2); font-weight:600}
+  .row-card.is-done .row-sub{opacity:.75}
+  .qty{
+    display:inline-block; margin-left:4px; padding:1px 8px; border-radius:999px; background:var(--sage-soft);
+    color:var(--sage-d); font-size:12px; font-weight:800; vertical-align:1px;
+  }
+  .check{flex:0 0 auto; width:44px; height:44px; border:0; padding:0; background:transparent; position:relative; border-radius:50%}
+  .check::before{
+    content:""; position:absolute; inset:9px; border-radius:9px; border:1.8px solid var(--line-strong);
+    background:var(--card); transition:background .15s, border-color .15s, transform .15s;
+  }
+  .check:active::before{transform:scale(.9)}
+  .check.on::before{background:var(--sage); border-color:var(--sage)}
+  .check.on::after{
+    content:"✓"; position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    color:var(--on-accent); font-size:17px; font-weight:900; line-height:1;
+  }
+  .done-head{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:18px 2px 8px}
+  .done-head span{font-size:13px; font-weight:700; color:var(--ink2)}
+  .done-list .row-card{background:var(--cream2); box-shadow:none}
+  .all-done{
+    text-align:center; font-size:13.5px; color:var(--sage-d); background:var(--sage-soft);
+    border-radius:12px; padding:12px; font-weight:700;
+  }
+  .empty{
+    text-align:center; padding:38px 16px; color:var(--ink2); background:var(--card);
+    border:1px dashed var(--line-strong); border-radius:16px;
+  }
+  .empty.small{padding:22px 14px; font-size:13px}
+  .empty-ico{font-size:34px; margin-bottom:6px}
+  .empty-t{font-size:15px; font-weight:800; color:var(--ink)}
+  .empty-s{font-size:13px; margin-top:4px}
+
+  /* ---------- 매장 업무 ---------- */
+  .block{margin-bottom:26px}
+  .sec-head{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:14px 0 8px}
+  .sec-title{display:flex; align-items:baseline; gap:8px; flex-wrap:wrap}
+  .sec-head h3{font-size:16.5px; letter-spacing:-.02em; font-weight:800}
+  .sec-meta{font-size:12px; color:var(--ink2); font-weight:600}
+  .progress{height:8px; border-radius:999px; background:var(--cream2); overflow:hidden; margin-bottom:10px; border:1px solid var(--line2)}
+  .progress i{display:block; height:100%; background:var(--sage); border-radius:999px; transition:width .3s ease}
+  .daily-tools{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:2px 0 10px}
+  .grp-label{display:flex; align-items:center; gap:8px; margin:14px 2px 7px; font-size:12.5px; font-weight:800; color:var(--sage-d); letter-spacing:.02em}
+  .grp-label i{flex:1 1 auto; height:1px; background:var(--line)}
+
+  /* ---------- 매장 정보 ---------- */
+  .info-list{display:flex; flex-direction:column; gap:10px}
+  .info-card{
+    background:var(--card); border:1px solid var(--line); border-radius:16px;
+    padding:8px 8px 12px 14px; box-shadow:var(--shadow);
+  }
+  .info-head{display:flex; align-items:center; justify-content:space-between; gap:8px}
+  .info-label{font-size:12px; font-weight:800; color:var(--gold-ink); letter-spacing:.04em}
+  .info-value{
+    display:block; width:100%; text-align:left; border:0; background:transparent; padding:4px 0 2px;
+    font-size:16.5px; font-weight:700; letter-spacing:-.01em; line-height:1.45; color:var(--ink); border-radius:8px;
+  }
+  .info-value:active{color:var(--sage-d)}
+  .info-memo{font-size:12.5px; color:var(--ink2); margin-top:2px; line-height:1.45; white-space:pre-line}
+  .info-foot{display:flex; justify-content:flex-end; margin-top:6px}
+
+  /* ---------- 아이디·비번 ---------- */
+  .cred-list{display:flex; flex-direction:column; gap:10px}
+  .cred-card{
+    background:var(--card); border:1px solid var(--line); border-radius:16px;
+    padding:8px 8px 12px 14px; box-shadow:var(--shadow);
+  }
+  .cred-head{display:flex; align-items:center; justify-content:space-between; gap:8px}
+  .cred-name{display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0}
+  .cred-site{font-size:16px; font-weight:800; letter-spacing:-.01em}
+  .tag{
+    display:inline-block; font-size:11px; font-weight:800; padding:2px 8px; border-radius:999px;
+    background:var(--cream2); color:var(--ink2); border:1px solid var(--line2); white-space:nowrap;
+  }
+  .secret-row{display:flex; align-items:center; gap:6px; min-height:44px; border-top:1px dashed var(--line); margin-top:4px; padding-top:4px}
+  .secret-k{flex:0 0 56px; font-size:12px; font-weight:800; color:var(--ink2)}
+  .secret-v{flex:1 1 auto; min-width:0; font-size:14.5px; font-weight:600; word-break:break-all}
+  .secret-v.pw{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; letter-spacing:.04em}
+  .secret-v.muted{color:var(--ink2); font-weight:500; letter-spacing:0}
+  .cred-memo{font-size:12.5px; color:var(--ink2); margin-top:6px; white-space:pre-line}
+
+  /* ---------- 바텀 탭 ---------- */
+  .tabbar{
+    position:fixed; left:0; right:0; bottom:0; z-index:30; display:flex; justify-content:center;
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+    background:linear-gradient(to top, var(--cream) 72%, rgba(0,0,0,0));
+  }
+  .tabbar-inner{
+    display:grid; grid-template-columns:repeat(4,1fr); gap:4px; width:100%; max-width:560px;
+    background:var(--card); border:1px solid var(--line); border-radius:20px; padding:6px;
+    box-shadow:0 8px 30px rgba(60,40,20,.16);
+  }
+  .tab{
+    position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+    min-height:56px; min-width:44px; border:0; border-radius:15px; background:transparent; color:var(--ink2);
+    font-size:11.5px; font-weight:700; letter-spacing:-.02em; padding:4px 2px;
+  }
+  .tab .ti{font-size:19px; line-height:1.1}
+  .tab.active{background:var(--sage-soft); color:var(--sage-d)}
+  .tab-badge{
+    position:absolute; top:4px; right:calc(50% - 24px); min-width:18px; height:18px; padding:0 5px; border-radius:999px;
+    background:var(--danger); color:#fff; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; justify-content:center;
+  }
+
+  /* ---------- 바텀시트 ---------- */
+  body.sheet-open{overflow:hidden}
+  #sheetWrap{position:fixed; inset:0; z-index:60; display:none}
+  #sheetWrap.open{display:block}
+  .sheet-backdrop{position:absolute; inset:0; background:rgba(30,20,12,.45); animation:fadeIn .15s ease}
+  .sheet{
+    position:absolute; left:0; right:0; bottom:0; margin:0 auto; width:100%; max-width:680px;
+    max-height:90vh; max-height:90dvh; background:var(--cream); border-radius:22px 22px 0 0;
+    box-shadow:0 -10px 40px rgba(30,20,10,.25); display:flex; flex-direction:column;
+    animation:sheetUp .22s cubic-bezier(.2,.8,.2,1); padding-bottom:env(safe-area-inset-bottom);
+  }
+  @keyframes sheetUp{from{transform:translateY(40px); opacity:.6} to{transform:none; opacity:1}}
+  .sheet-grip{width:40px; height:4px; border-radius:999px; background:var(--line-strong); margin:8px auto 2px; flex:0 0 auto}
+  .sheet-head{display:flex; align-items:center; justify-content:space-between; padding:4px 10px 4px 18px; flex:0 0 auto}
+  .sheet-head h3{font-size:17px; letter-spacing:-.02em; font-weight:800}
+  .sheet-body{padding:6px 18px 18px; overflow-y:auto; -webkit-overflow-scrolling:touch}
+  .sheet-actions{display:flex; gap:8px; margin-top:14px}
+
+  .field{display:flex; flex-direction:column; gap:5px; margin-bottom:12px; font-size:13px}
+  .field-label{font-size:12.5px; font-weight:800; color:var(--ink2)}
+  .input{
+    width:100%; min-height:46px; padding:10px 12px; border-radius:12px; border:1.5px solid var(--line-strong);
+    background:var(--card); color:var(--ink); font-size:16px; line-height:1.4; outline:none;
+  }
+  .input:focus{border-color:var(--sage); box-shadow:0 0 0 3px var(--sage-soft)}
+  textarea.input{resize:vertical; min-height:64px}
+  .form-err{color:var(--danger); font-size:13px; font-weight:700; margin:-2px 0 8px}
+  .form-err:empty{display:none}
+  .form-row{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  .btn-row{display:flex; flex-wrap:wrap; gap:8px; margin-top:4px}
+  .pw-wrap{display:flex; gap:6px; align-items:stretch}
+  .pw-wrap .input{flex:1 1 auto}
+  .pw-wrap .mini-btn{height:46px; align-self:center}
+  .hint{font-size:12px; color:var(--ink2); line-height:1.6; margin:8px 0 0}
+  .hint.small{font-size:11.5px}
+  .hint b{color:var(--ink)}
+
+  .set-block{padding:14px 0 6px; border-top:1px dashed var(--line)}
+  .set-block:first-child{border-top:0; padding-top:4px}
+  .set-block h4{font-size:14.5px; letter-spacing:-.01em; font-weight:800; margin-bottom:8px}
+  .set-state{font-size:12.5px; font-weight:700; color:var(--ink2); margin:0 0 10px}
+
+  /* ---------- PIN 잠금 화면 ---------- */
+  .lock{
+    position:fixed; inset:0; z-index:100; background:var(--cream); display:flex; align-items:center; justify-content:center;
+    padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom)); overflow-y:auto;
+  }
+  .lock-inner{width:100%; max-width:340px; text-align:center}
+  .lock-brand small{display:block; font-size:11px; letter-spacing:.18em; font-weight:800; color:var(--gold-ink)}
+  .lock-brand h1{margin:2px 0 0; font-size:26px; letter-spacing:-.03em; font-weight:800}
+  .lock-brand p{margin:6px 0 0; font-size:13px; color:var(--ink2)}
+  .pin-dots{display:flex; justify-content:center; gap:16px; margin:30px 0 8px}
+  .pin-dots i{
+    width:16px; height:16px; border-radius:50%; border:2px solid var(--line-strong); background:transparent;
+    transition:background .12s, border-color .12s, transform .12s;
+  }
+  .pin-dots i.on{background:var(--espresso); border-color:var(--espresso); transform:scale(1.08)}
+  .pin-dots.shake{animation:shake .42s ease}
+  @keyframes shake{
+    0%,100%{transform:translateX(0)} 20%{transform:translateX(-8px)} 40%{transform:translateX(7px)}
+    60%{transform:translateX(-5px)} 80%{transform:translateX(3px)}
+  }
+  .pin-msg{min-height:22px; font-size:13px; font-weight:700; color:var(--danger)}
+  .keypad{display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-top:14px}
+  .key{
+    height:66px; border-radius:20px; border:1px solid var(--line); background:var(--card); color:var(--ink);
+    font-size:24px; font-weight:600; box-shadow:var(--shadow); display:flex; align-items:center; justify-content:center;
+    user-select:none; -webkit-user-select:none;
+  }
+  .key:active{background:var(--cream2); transform:scale(.96)}
+  .key.fn{font-size:16px; font-weight:800; color:var(--ink2); background:transparent; box-shadow:none; border-color:transparent}
+  .key.blank{visibility:hidden; pointer-events:none}
+
+  /* ---------- 토스트 ---------- */
+  #toast{
+    position:fixed; left:50%; bottom:calc(96px + env(safe-area-inset-bottom)); transform:translate(-50%, 12px); z-index:90;
+    background:var(--espresso); color:var(--cream); font-size:13px; font-weight:700; padding:10px 16px; border-radius:999px;
+    box-shadow:0 8px 26px rgba(30,20,10,.3); opacity:0; pointer-events:none; transition:opacity .2s, transform .2s;
+    max-width:calc(100vw - 32px); text-align:center;
+  }
+  #toast.show{opacity:1; transform:translate(-50%, 0)}
+
+  @media (max-width:360px){
+    .brand h1{font-size:21px}
+    .panel-head h2{font-size:18px}
+    .secret-k{flex-basis:48px}
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap" id="app">
+  <header class="app-head">
+    <div class="brand">
+      <small>COFFEE SAPIENS · 가산점</small>
+      <h1>매장 수첩</h1>
+    </div>
+    <div class="head-right">
+      <button type="button" class="sync-pill" id="syncPill" aria-label="동기화 상태 · 설정 열기"><i class="dot"></i><span>로컬</span></button>
+      <button type="button" class="icon-btn" id="btnSettings" aria-label="설정">⚙️</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- 1. 사야 할 물품 -->
+    <section class="panel active" id="panel-shopping" aria-label="사야 할 물품">
+      <div class="panel-head">
+        <div>
+          <h2>🛒 사야 할 물품</h2>
+          <p class="panel-sub">떨어지기 전에 적어 두고, 살 때 하나씩 체크</p>
+        </div>
+        <button type="button" class="btn primary" data-act="shop-add">＋ 품목</button>
+      </div>
+      <div id="shopBody"></div>
+    </section>
+
+    <!-- 2. 매장 업무 -->
+    <section class="panel" id="panel-tasks" aria-label="매장 업무">
+      <div class="panel-head">
+        <div>
+          <h2>📋 매장 업무</h2>
+          <p class="panel-sub">개업 후속 할 일과 매일 반복하는 매장 업무</p>
+        </div>
+      </div>
+      <div id="taskBody"></div>
+    </section>
+
+    <!-- 3. 매장 정보 -->
+    <section class="panel" id="panel-info" aria-label="매장 정보">
+      <div class="panel-head">
+        <div>
+          <h2>🏪 매장 정보</h2>
+          <p class="panel-sub">눌러서 바로 복사할 수 있어요</p>
+        </div>
+        <button type="button" class="btn primary" data-act="info-add">＋ 항목</button>
+      </div>
+      <div id="infoBody"></div>
+    </section>
+
+    <!-- 4. 아이디·비번 -->
+    <section class="panel" id="panel-creds" aria-label="아이디·비번">
+      <div class="panel-head">
+        <div>
+          <h2>🔑 아이디·비번</h2>
+          <p class="panel-sub">발주·배달·세무 계정을 한곳에</p>
+        </div>
+        <button type="button" class="btn primary" data-act="cred-add">＋ 계정</button>
+      </div>
+      <p class="panel-note">비밀번호는 •••• 로 가려져 있어요. 보기를 누르면 30초 동안만 보입니다.</p>
+      <div id="credBody"></div>
+    </section>
+  </main>
+</div>
+
+<!-- 하단 탭 -->
+<nav class="tabbar" id="tabbar" aria-label="메인 탭">
+  <div class="tabbar-inner" role="tablist">
+    <button type="button" class="tab active" data-tab="shopping" role="tab" aria-selected="true">
+      <span class="ti">🛒</span><span>사야 할 물품</span><span class="tab-badge" id="shopTabBadge" hidden></span>
+    </button>
+    <button type="button" class="tab" data-tab="tasks" role="tab" aria-selected="false">
+      <span class="ti">📋</span><span>매장 업무</span>
+    </button>
+    <button type="button" class="tab" data-tab="info" role="tab" aria-selected="false">
+      <span class="ti">🏪</span><span>매장 정보</span>
+    </button>
+    <button type="button" class="tab" data-tab="creds" role="tab" aria-selected="false">
+      <span class="ti">🔑</span><span>아이디·비번</span>
+    </button>
+  </div>
+</nav>
+
+<!-- PIN 잠금 -->
+<div class="lock" id="lockScreen" hidden>
+  <div class="lock-inner">
+    <div class="lock-brand">
+      <small>COFFEE SAPIENS · 가산점</small>
+      <h1>매장 수첩</h1>
+      <p>PIN 4자리를 입력하세요</p>
+    </div>
+    <div class="pin-dots" id="pinDots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="pin-msg" id="pinMsg" aria-live="polite"></div>
+    <div class="keypad" id="keypad">
+      <button type="button" class="key" data-key="1">1</button>
+      <button type="button" class="key" data-key="2">2</button>
+      <button type="button" class="key" data-key="3">3</button>
+      <button type="button" class="key" data-key="4">4</button>
+      <button type="button" class="key" data-key="5">5</button>
+      <button type="button" class="key" data-key="6">6</button>
+      <button type="button" class="key" data-key="7">7</button>
+      <button type="button" class="key" data-key="8">8</button>
+      <button type="button" class="key" data-key="9">9</button>
+      <button type="button" class="key fn" data-key="clr" aria-label="지우기">C</button>
+      <button type="button" class="key" data-key="0">0</button>
+      <button type="button" class="key fn" data-key="del" aria-label="한 자리 지우기">⌫</button>
+    </div>
+  </div>
+</div>
+
+<!-- 바텀시트 -->
+<div id="sheetWrap"></div>
+
+<!-- 토스트 -->
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
