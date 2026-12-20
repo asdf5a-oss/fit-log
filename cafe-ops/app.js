@@ -411,18 +411,20 @@
   }
 
   function sendJoin(ws) {
+    const ref = String(sb.ref++);
     ws.send(JSON.stringify({
       topic: 'realtime:cafe_ops',
       event: 'phx_join',
       payload: {
         config: {
-          broadcast: { ack: false },
+          broadcast: { ack: false, self: false },
           presence: { key: '' },
           postgres_changes: ALL_TABLES.map(function (t) { return { event: '*', schema: 'public', table: t }; })
         },
         access_token: sb.cfg.key
       },
-      ref: String(sb.ref++)
+      ref: ref,
+      join_ref: ref
     }));
   }
 
@@ -464,6 +466,11 @@
         setSyncUI(); updateSettingsSyncState();
       } else if (m.event === 'postgres_changes') {
         schedulePull();
+      } else if (m.event === 'system') {
+        /* 구독이 서버에서 거절되면(예: Realtime 미설정) 5초 자동 새로고침으로 떨어진다 */
+        if (m.payload && m.payload.status && m.payload.status !== 'ok') {
+          sb.joined = false; setSyncUI(); updateSettingsSyncState();
+        }
       } else if (m.event === 'phx_error') {
         sb.joined = false; setSyncUI(); updateSettingsSyncState();
         pullAll();
