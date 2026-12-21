@@ -13,6 +13,8 @@
   /* 2026-12-21 PIN 기본값 1219 → 0328 일회성 마이그레이션용 */
   const LEGACY_PIN = '1219';
   const PIN_VER = '2';
+  /* 사장님 전용 2차 잠금 비밀번호 해시 (sha256('cafeops:v1:' + 비밀번호)) — 소스에 원문을 두지 않는다 */
+  const OWNER_HASH = '9cf38b8269fc0edf9bb04fbcf773a1f4a9d7252cc0b811411b0df27e4e54730b';
 
   const T = {
     shopping: 'cafe_ops_shopping',
@@ -34,6 +36,11 @@
   const revealed = new Set();
   let pinBuf = '';
   let pinBusy = false;
+  /* 사장님 2차 잠금 해제 상태 — 메모리에만 유지(localStorage/sessionStorage 저장 안 함).
+     새로고침하거나 1차 잠금(lock)되면 다시 잠긴다. */
+  let ownerUnlocked = false;
+  /* 매장 업무 구분 탭: 'staff'(직원 업무, 기본) | 'owner'(사장님 업무) */
+  let taskScope = 'staff';
   let sheetKeyHandler = null;
   let toastTimer = null;
   let pullTimer = null;
@@ -100,6 +107,12 @@
   }
 
   /* ================= 초기 데이터 ================= */
+  /* 매장 업무 scope: 기존 개업 후속 할 일(setup)은 사장님 업무(owner), 일상 업무(daily)는 직원 업무(staff) */
+  function normalizeTaskScope(x) {
+    if (x.scope === 'owner' || x.scope === 'staff') return x.scope;
+    return x.section === 'setup' ? 'owner' : 'staff';
+  }
+
   function seedSetupTasks() {
     return [
       ['12/21(월) 09:00 금천세무서 확정일자 받기', '계약서 원본 · 권도진 신분증 · 수수료 0원\n금천세무서 민원봉사실 (시흥대로 315 3층)'],
@@ -161,12 +174,12 @@
     let i = 0;
     seedSetupTasks().forEach(function (r) {
       i += 10;
-      tasks.push({ id: uid(), section: 'setup', grp: '개업', title: r[0], detail: r[1], done: false, sort: i, created_at: ts, updated_at: ts });
+      tasks.push({ id: uid(), section: 'setup', scope: 'owner', grp: '개업', title: r[0], detail: r[1], done: false, sort: i, created_at: ts, updated_at: ts });
     });
     i = 0;
     seedDailyTasks().forEach(function (r) {
       i += 10;
-      tasks.push({ id: uid(), section: 'daily', grp: r[0], title: r[1], detail: r[2], done: false, sort: i, created_at: ts, updated_at: ts });
+      tasks.push({ id: uid(), section: 'daily', scope: 'staff', grp: r[0], title: r[1], detail: r[2], done: false, sort: i, created_at: ts, updated_at: ts });
     });
     const info = seedInfo().map(function (r, idx) {
       return { id: uid(), label: r[0], value: r[1], memo: r[2], sort: (idx + 1) * 10, created_at: ts, updated_at: ts };
@@ -254,7 +267,8 @@
     s.tasks.forEach(function (x) {
       x.done = !!x.done;
       x.section = x.section === 'daily' ? 'daily' : 'setup';
-      x.grp = x.grp || (x.section === 'setup' ? '개업' : '오픈');
+      x.scope = normalizeTaskScope(x);
+      x.grp = x.grp || (x.section === 'setup' ? (x.scope === 'owner' ? '개업' : '직원') : '오픈');
       x.detail = x.detail || '';
       x.sort = Number(x.sort) || 0;
     });
@@ -422,6 +436,9 @@
       return;
     }
     const localPin = state.meta.pin_hash;
+    /* 예전 DB 행(scope 컬럼 없음)은 normalize 후 scope를 서버에 다시 올린다 */
+    const scopeMissing = {};
+    s.tasks.forEach(function (r) { if (r.scope !== 'owner' && r.scope !== 'staff') scopeMissing[r.id] = true; });
     const next = {
       shopping: s.shopping.map(function (r) { return Object.assign({}, r); }),
       tasks: s.tasks.map(function (r) { return Object.assign({}, r); }),
@@ -463,6 +480,16 @@
     }
     state = normalizeState(next);
     migrateInfo();
+    /* scope가 없던 기존 업무 행 마이그레이션 결과를 서버에 반영 */
+    let scopePushed = false;
+    state.tasks.forEach(function (x) {
+      if (scopeMissing[x.id]) {
+        x.updated_at = nowISO();
+        enqueue({ table: T.tasks, type: 'upsert', pk: 'id', row: x });
+        scopePushed = true;
+      }
+    });
+    if (scopePushed) scheduleFlush();
     saveLocal();
     /* 서버에 PIN 해시가 없거나 구버전 PIN을 0328로 바꿨으면 올린다 */
     if ((pinMigrated || !s.metaRows.some(function (r) { return r.key === 'pin_hash'; })) && state.meta.pin_hash) {
@@ -802,34 +829,47 @@
     '</div>';
   }
 
-  function renderTasks() {
-    const body = document.getElementById('taskBody');
-    if (!body) return;
-    const setup = state.tasks.filter(function (t) { return t.section === 'setup'; })
-      .sort(function (a, b) { return (a.sort - b.sort) || String(a.created_at || '').localeCompare(String(b.created_at || '')); });
-    const daily = state.tasks.filter(function (t) { return t.section === 'daily'; });
+  function taskSort(a, b) {
+    return ((Number(a.sort) || 0) - (Number(b.sort) || 0)) || String(a.created_at || '').localeCompare(String(b.created_at || ''));
+  }
+
+  /* 사장님 2차 잠금 입력 화면 (🔑 아이디·비번 탭, 📋 사장님 업무 공통) */
+  function ownerLockHTML(ctx) {
+    return '<div class="owner-lock">' +
+      '<div class="owner-lock-ico" aria-hidden="true">🔐</div>' +
+      '<div class="owner-lock-t">사장님 전용</div>' +
+      '<div class="owner-lock-s">사장님 비밀번호를 입력하면 열려요.</div>' +
+      '<form class="owner-form" data-owner-form="' + esc(ctx) + '" novalidate>' +
+        '<input class="input owner-input" type="password" name="ownerPw" placeholder="사장님 비밀번호" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="사장님 비밀번호">' +
+        '<div class="form-err" data-owner-err></div>' +
+        '<button type="submit" class="btn primary grow">🔓 잠금 해제</button>' +
+      '</form>' +
+    '</div>';
+  }
+
+  function taskScopeTabsHTML() {
+    return '<div class="seg" role="tablist" aria-label="업무 구분">' +
+      '<button type="button" class="seg-btn' + (taskScope === 'staff' ? ' on' : '') + '" role="tab" aria-selected="' + (taskScope === 'staff' ? 'true' : 'false') + '" data-act="task-scope" data-scope="staff">👥 직원 업무</button>' +
+      '<button type="button" class="seg-btn' + (taskScope === 'owner' ? ' on' : '') + '" role="tab" aria-selected="' + (taskScope === 'owner' ? 'true' : 'false') + '" data-act="task-scope" data-scope="owner">' + (ownerUnlocked ? '🔓' : '🔒') + ' 사장님 업무</button>' +
+    '</div>';
+  }
+
+  function renderSetupBlockHTML(title, sub, setup, section, scope) {
     const doneCount = setup.filter(function (t) { return t.done; }).length;
     const pct = setup.length ? Math.round(doneCount / setup.length * 100) : 0;
-
-    let html = '<section class="block">' +
-      '<div class="sec-head"><div class="sec-title"><h3>개업 후속 할 일</h3><span class="sec-meta">' + doneCount + ' / ' + setup.length + ' 완료</span></div>' +
-      '<button type="button" class="btn sm soft" data-act="task-add" data-section="setup">＋ 추가</button></div>' +
+    return '<section class="block">' +
+      '<div class="sec-head"><div class="sec-title"><h3>' + esc(title) + '</h3><span class="sec-meta">' + doneCount + ' / ' + setup.length + ' 완료' + (sub ? ' · ' + esc(sub) : '') + '</span></div>' +
+      '<button type="button" class="btn sm soft" data-act="task-add" data-section="' + esc(section) + '" data-scope="' + esc(scope) + '">＋ 추가</button></div>' +
       '<div class="progress" aria-hidden="true"><i style="width:' + pct + '%"></i></div>' +
-      '<div class="list">' + (setup.map(taskItemHTML).join('') || '<div class="empty small">개업 후속 할 일이 없어요.</div>') + '</div>' +
+      '<div class="list">' + (setup.map(taskItemHTML).join('') || '<div class="empty small">아직 할 일이 없어요. ＋ 추가로 만들어 보세요.</div>') + '</div>' +
       '</section>';
+  }
 
-    html += '<section class="block">' +
-      '<div class="sec-head"><div class="sec-title"><h3>일상 매장 업무</h3><span class="sec-meta">오픈 · 마감 · 주간</span></div>' +
-      '<button type="button" class="btn sm soft" data-act="task-add" data-section="daily">＋ 추가</button></div>' +
-      '<div class="daily-tools">' +
-        '<span class="sec-meta">' + (state.meta.daily_reset ? '마지막 초기화 ' + esc(prettyDate(state.meta.daily_reset)) : '아직 초기화한 적 없어요') + '</span>' +
-        '<button type="button" class="btn sm ghost" data-act="task-reset">↺ 오늘 체크 초기화</button>' +
-      '</div>';
-
+  function renderTaskGroupsHTML(daily) {
+    let html = '';
     let any = false;
     DAILY_GRPS.forEach(function (grp) {
-      const items = daily.filter(function (t) { return t.grp === grp; })
-        .sort(function (a, b) { return (a.sort - b.sort) || String(a.created_at || '').localeCompare(String(b.created_at || '')); });
+      const items = daily.filter(function (t) { return t.grp === grp; }).sort(taskSort);
       if (!items.length) return;
       any = true;
       html += '<div class="grp-label"><span>' + esc(grp) + '</span><i></i></div><div class="list">' + items.map(taskItemHTML).join('') + '</div>';
@@ -837,21 +877,85 @@
     const etc = daily.filter(function (t) { return DAILY_GRPS.indexOf(t.grp) < 0; });
     if (etc.length) {
       any = true;
-      html += '<div class="grp-label"><span>기타</span><i></i></div><div class="list">' + etc.map(taskItemHTML).join('') + '</div>';
+      html += '<div class="grp-label"><span>기타</span><i></i></div><div class="list">' + etc.sort(taskSort).map(taskItemHTML).join('') + '</div>';
     }
     if (!any) html += '<div class="empty small">일상 업무가 없어요. ＋ 추가로 만들어 보세요.</div>';
-    html += '</section>';
+    return html;
+  }
+
+  function renderTasks() {
+    const body = document.getElementById('taskBody');
+    if (!body) return;
+    let html = taskScopeTabsHTML();
+    updateOwnerButtons();
+
+    if (taskScope === 'owner' && !ownerUnlocked) {
+      html += ownerLockHTML('tasks');
+      body.innerHTML = html;
+      return;
+    }
+
+    if (taskScope === 'owner') {
+      /* 사장님 업무: 개업 후속 할 일 등 사장님만 보는 업무 */
+      const ownerSetup = state.tasks.filter(function (t) { return t.scope === 'owner' && t.section === 'setup'; }).sort(taskSort);
+      const ownerDaily = state.tasks.filter(function (t) { return t.scope === 'owner' && t.section === 'daily'; });
+      html += renderSetupBlockHTML('📌 사장님 할 일', '개업 후속 · 사업·행정', ownerSetup, 'setup', 'owner');
+      if (ownerDaily.length) {
+        html += '<section class="block"><div class="sec-head"><div class="sec-title"><h3>🔁 사장님 반복 업무</h3></div>' +
+          '<button type="button" class="btn sm soft" data-act="task-add" data-section="daily" data-scope="owner">＋ 추가</button></div>' +
+          renderTaskGroupsHTML(ownerDaily) + '</section>';
+      }
+      body.innerHTML = html;
+      return;
+    }
+
+    /* 직원 업무(기본): 1차 PIN만 풀면 누구나 보고 체크·추가 가능 */
+    const staffSetup = state.tasks.filter(function (t) { return t.scope === 'staff' && t.section === 'setup'; }).sort(taskSort);
+    const staffDaily = state.tasks.filter(function (t) { return t.scope === 'staff' && t.section === 'daily'; });
+    if (staffSetup.length) {
+      html += renderSetupBlockHTML('📝 한 번만 할 일', '직원 공유', staffSetup, 'setup', 'staff');
+    }
+    html += '<section class="block">' +
+      '<div class="sec-head"><div class="sec-title"><h3>일상 매장 업무</h3><span class="sec-meta">오픈 · 마감 · 주간</span></div>' +
+      '<button type="button" class="btn sm soft" data-act="task-add" data-section="daily" data-scope="staff">＋ 추가</button></div>' +
+      '<div class="daily-tools">' +
+        '<span class="sec-meta">' + (state.meta.daily_reset ? '마지막 초기화 ' + esc(prettyDate(state.meta.daily_reset)) : '아직 초기화한 적 없어요') + '</span>' +
+        '<button type="button" class="btn sm ghost" data-act="task-reset">↺ 오늘 체크 초기화</button>' +
+      '</div>' +
+      renderTaskGroupsHTML(staffDaily) +
+      '</section>';
     body.innerHTML = html;
   }
 
-  function openTaskSheet(task, presetSection) {
+  function openTaskSheet(task, presetSection, presetScope) {
     const isEdit = !!task;
-    const t = task || { section: presetSection || 'setup', grp: '오픈', title: '', detail: '' };
+    const scope = task ? (task.scope || 'staff') : (presetScope || taskScope || 'staff');
+    /* 사장님 업무는 2차 잠금 해제 상태에서만 열린다 */
+    if (scope === 'owner' && !ownerUnlocked) { toast('사장님 잠금을 먼저 풀어 주세요'); return; }
+    const defaultSection = scope === 'owner' ? 'setup' : (presetSection || 'daily');
+    const t = task || {
+      section: defaultSection, scope: scope,
+      grp: scope === 'owner' ? '개업' : (defaultSection === 'daily' ? '오픈' : '직원'),
+      title: '', detail: ''
+    };
     const grpOpts = DAILY_GRPS.map(function (g) {
       return '<option' + (g === t.grp ? ' selected' : '') + '>' + esc(g) + '</option>';
     }).join('');
+    let scopeField = '';
+    let sectionField = '';
+    if (scope === 'owner') {
+      scopeField = '<div class="sheet-badge owner">🔐 사장님 업무 · 사장님만 볼 수 있어요</div>';
+      sectionField = field('구분', '<select class="input" name="f_section" id="taskSection">' +
+        '<option value="setup"' + (t.section === 'setup' ? ' selected' : '') + '>사장님 할 일 (개업 후속)</option>' +
+        '<option value="daily"' + (t.section === 'daily' ? ' selected' : '') + '>사장님 반복 업무</option></select>');
+    } else {
+      scopeField = '<div class="sheet-badge">👥 직원 업무 · 매장에서 모두가 볼 수 있어요</div>';
+      sectionField = field('구분', '<select class="input" name="f_section" id="taskSection">' +
+        '<option value="daily"' + (t.section === 'daily' ? ' selected' : '') + '>일상 매장 업무 (반복)</option>' +
+        '<option value="setup"' + (t.section === 'setup' ? ' selected' : '') + '>한 번만 할 일</option></select>');
+    }
     openSheet({
-      title: isEdit ? '업무 수정' : (t.section === 'daily' ? '일상 업무 추가' : '개업 할 일 추가'),
+      title: isEdit ? (scope === 'owner' ? '사장님 업무 수정' : '직원 업무 수정') : (scope === 'owner' ? '사장님 업무 추가' : '직원 업무 추가'),
       submitLabel: isEdit ? '수정 저장' : '추가',
       danger: isEdit ? {
         label: '삭제',
@@ -863,28 +967,26 @@
           }
         }
       } : null,
-      body: '<div class="form-err"></div>' +
-        field('구분', '<select class="input" name="f_section" id="taskSection">' +
-          '<option value="setup"' + (t.section === 'setup' ? ' selected' : '') + '>개업 후속 할 일</option>' +
-          '<option value="daily"' + (t.section === 'daily' ? ' selected' : '') + '>일상 매장 업무</option></select>') +
-        '<label class="field" id="taskGrpField"' + (t.section === 'daily' ? '' : ' hidden') + '><span class="field-label">일상 분류</span>' +
+      body: scopeField + '<div class="form-err"></div>' +
+        sectionField +
+        '<label class="field" id="taskGrpField"' + (t.section === 'daily' ? '' : ' hidden') + '><span class="field-label">반복 분류</span>' +
           '<select class="input" name="f_grp">' + grpOpts + '</select></label>' +
-        field('할 일 *', '<input class="input" name="f_title" value="' + esc(t.title) + '" placeholder="예: 에스프레소 머신 예열하고 첫 샷 버리기" autocomplete="off">') +
+        field('할 일 *', '<input class="input" name="f_title" value="' + esc(t.title) + '" placeholder="' + (scope === 'owner' ? '예: 포스 월 관리비 확인' : '예: 에스프레소 머신 예열하고 첫 샷 버리기') + '" autocomplete="off">') +
         field('메모', '<textarea class="input" name="f_detail" rows="2" placeholder="전화번호·장소·순서 등">' + esc(t.detail) + '</textarea>'),
       onSubmit: function (form) {
         const title = form.elements['f_title'].value.trim();
         if (!title) { formError(form, '할 일을 적어 주세요.'); return false; }
         const section = form.elements['f_section'].value;
-        const grp = section === 'daily' ? form.elements['f_grp'].value : '개업';
+        const grp = section === 'daily' ? form.elements['f_grp'].value : (scope === 'owner' ? '개업' : '직원');
         const detail = form.elements['f_detail'].value.trim();
         if (isEdit) {
-          if (section !== t.section) t.sort = maxSort(state.tasks.filter(function (x) { return x.section === section; })) + 10;
-          Object.assign(t, { section: section, grp: grp, title: title, detail: detail, updated_at: nowISO() });
+          if (section !== t.section) t.sort = maxSort(state.tasks.filter(function (x) { return x.section === section && x.scope === scope; })) + 10;
+          Object.assign(t, { section: section, scope: scope, grp: grp, title: title, detail: detail, updated_at: nowISO() });
           persist(T.tasks, 'upsert', t);
         } else {
           const row = {
-            id: uid(), section: section, grp: grp, title: title, detail: detail, done: false,
-            sort: maxSort(state.tasks.filter(function (x) { return x.section === section; })) + 10,
+            id: uid(), section: section, scope: scope, grp: grp, title: title, detail: detail, done: false,
+            sort: maxSort(state.tasks.filter(function (x) { return x.section === section && x.scope === scope; })) + 10,
             created_at: nowISO(), updated_at: nowISO()
           };
           state.tasks.push(row);
@@ -896,15 +998,15 @@
       afterOpen: function (form) {
         const sel = form.elements['f_section'];
         const gf = form.querySelector('#taskGrpField');
-        sel.addEventListener('change', function () { gf.hidden = sel.value !== 'daily'; });
+        if (sel && gf) sel.addEventListener('change', function () { gf.hidden = sel.value !== 'daily'; });
       }
     });
   }
 
   function resetDaily() {
-    const daily = state.tasks.filter(function (t) { return t.section === 'daily'; });
+    const daily = state.tasks.filter(function (t) { return t.scope === 'staff' && t.section === 'daily'; });
     if (!daily.length) { toast('일상 업무가 없어요'); return; }
-    if (!confirm('일상 매장 업무 체크를 모두 해제할까요?\n개업 후속 할 일은 그대로 둡니다.')) return;
+    if (!confirm('일상 매장 업무 체크를 모두 해제할까요?\n사장님 업무는 그대로 둡니다.')) return;
     const ts = nowISO();
     daily.forEach(function (t) {
       if (t.done) {
@@ -1016,6 +1118,19 @@
   function renderCreds() {
     const body = document.getElementById('credBody');
     if (!body) return;
+    const addBtn = document.getElementById('credAddBtn');
+    const note = document.getElementById('credNote');
+    updateOwnerButtons();
+    /* 사장님 2차 잠금 전에는 계정 목록·추가/수정/삭제를 전혀 그리지 않고 잠금 화면만 보여준다 */
+    if (!ownerUnlocked) {
+      revealed.clear();
+      if (addBtn) addBtn.hidden = true;
+      if (note) note.hidden = true;
+      body.innerHTML = ownerLockHTML('creds');
+      return;
+    }
+    if (addBtn) addBtn.hidden = false;
+    if (note) note.hidden = false;
     const cats = ['전체'].concat(CRED_CATS);
     const chips = cats.map(function (c) {
       return '<button type="button" class="chip' + (credFilter === c ? ' on' : '') + '" data-act="cred-filter" data-cat="' + esc(c) + '">' + esc(c) + '</button>';
@@ -1097,6 +1212,73 @@
         });
       }
     });
+  }
+
+  /* ================= 사장님 2차 잠금 ================= */
+  function updateOwnerButtons() {
+    const label = ownerUnlocked ? '🔓 사장님 잠금 해제' : '🔒 사장님 잠금';
+    const title = ownerUnlocked ? '눌러서 사장님 업무·아이디·비번을 다시 잠그기' : '사장님 업무·아이디·비번은 사장님 비밀번호가 필요해요';
+    $$('.owner-chip').forEach(function (b) {
+      b.textContent = label;
+      b.title = title;
+      b.classList.toggle('on', ownerUnlocked);
+      b.setAttribute('aria-pressed', ownerUnlocked ? 'true' : 'false');
+    });
+  }
+
+  function focusOwnerInput() {
+    const panel = document.querySelector('.panel.active');
+    const inp = panel ? panel.querySelector('input[name="ownerPw"]') : null;
+    if (inp) { try { inp.focus(); } catch (e) {} }
+  }
+
+  async function submitOwnerForm(form, ctx) {
+    const inp = form.querySelector('input[name="ownerPw"]');
+    const err = form.querySelector('[data-owner-err]');
+    const val = inp ? inp.value : '';
+    if (!val) { if (err) err.textContent = '사장님 비밀번호를 입력해 주세요.'; return; }
+    let ok = false;
+    try { ok = (await hashPin(val)) === OWNER_HASH; } catch (e) { ok = false; }
+    if (ok) {
+      ownerUnlocked = true;
+      if (inp) inp.value = '';
+      toast('사장님 잠금 해제');
+      if (ctx === 'tasks') taskScope = 'owner';
+      renderAll();
+      updateOwnerButtons();
+      return;
+    }
+    if (err) err.textContent = '사장님 비밀번호가 달라요. 다시 입력해 주세요.';
+    if (inp) {
+      inp.value = '';
+      inp.classList.add('shake');
+      setTimeout(function () { inp.classList.remove('shake'); }, 480);
+      try { inp.focus(); } catch (e) {}
+    }
+  }
+
+  function toggleOwnerLock(fromId) {
+    if (ownerUnlocked) {
+      /* 다시 잠그기: 메모리 상태만 되돌린다 */
+      ownerUnlocked = false;
+      revealed.clear();
+      if (activeTab === 'tasks') taskScope = 'staff';
+      renderAll();
+      updateOwnerButtons();
+      toast('사장님 잠금');
+      return;
+    }
+    /* 잠금 상태에서 누르면 사장님 비밀번호 입력란으로 안내 */
+    if (activeTab === 'tasks' && taskScope !== 'owner') {
+      taskScope = 'owner';
+      renderTasks();
+    } else if (activeTab === 'creds') {
+      renderCreds();
+    } else {
+      taskScope = 'owner';
+      switchTab('tasks');
+    }
+    focusOwnerInput();
   }
 
   /* ================= 공통 렌더 ================= */
@@ -1316,16 +1498,25 @@
   function lock() {
     sessionStorage.removeItem(SS_UNLOCKED);
     revealed.clear();
+    /* 1차 잠금(앱 잠그기/새로고침)되면 사장님 2차 잠금도 다시 걸린다 */
+    ownerUnlocked = false;
+    taskScope = 'staff';
+    closeSheet();
     pinBuf = ''; pinBusy = false; updateDots(); setPinMsg('');
     document.getElementById('lockScreen').hidden = false;
     document.documentElement.classList.add('is-locked');
-    renderCreds();
+    renderAll();
+    updateOwnerButtons();
   }
   function unlock() {
     sessionStorage.setItem(SS_UNLOCKED, '1');
     pinBuf = ''; pinBusy = false; updateDots(); setPinMsg('');
     document.getElementById('lockScreen').hidden = true;
     document.documentElement.classList.remove('is-locked');
+    /* 1차 잠금만 풀린다 — 사장님 2차 잠금은 별도 비밀번호로 다시 해제 */
+    ownerUnlocked = false;
+    renderAll();
+    updateOwnerButtons();
     toast('잠금 해제');
   }
 
@@ -1340,6 +1531,9 @@
     $$('.panel').forEach(function (p) {
       p.classList.toggle('active', p.id === 'panel-' + tab);
     });
+    /* 탭에 들어올 때마다 잠금 상태를 다시 확인해 그린다 */
+    if (tab === 'tasks') renderTasks();
+    if (tab === 'creds') renderCreds();
     window.scrollTo(0, 0);
   }
 
@@ -1384,7 +1578,14 @@
       const el = e.target.closest('[data-act]');
       if (!el) return;
       const act = el.dataset.act;
-      if (act === 'task-add') { openTaskSheet(null, el.dataset.section); return; }
+      if (act === 'task-scope') {
+        const sc = el.dataset.scope === 'owner' ? 'owner' : 'staff';
+        taskScope = sc;
+        renderTasks();
+        if (sc === 'owner' && !ownerUnlocked) setTimeout(focusOwnerInput, 60);
+        return;
+      }
+      if (act === 'task-add') { openTaskSheet(null, el.dataset.section, el.dataset.scope); return; }
       if (act === 'task-reset') { resetDaily(); return; }
       const id = el.dataset.id;
       const t = id ? state.tasks.find(function (x) { return x.id === id; }) : null;
@@ -1461,6 +1662,21 @@
       }
     });
 
+    /* 사장님 2차 잠금: 업무·아이디 비번 영역의 비밀번호 폼과 '사장님 잠금' 버튼 */
+    ['taskBody', 'credBody'].forEach(function (id) {
+      const wrap = document.getElementById(id);
+      if (!wrap) return;
+      wrap.addEventListener('submit', function (e) {
+        const f = e.target.closest('form[data-owner-form]');
+        if (!f) return;
+        e.preventDefault();
+        submitOwnerForm(f, f.dataset.ownerForm);
+      });
+    });
+    $$('.owner-chip').forEach(function (b) {
+      b.addEventListener('click', function () { toggleOwnerLock(b.id); });
+    });
+
     /* 잠금 화면 키패드 */
     document.getElementById('keypad').addEventListener('click', function (e) {
       const b = e.target.closest('[data-key]');
@@ -1500,6 +1716,8 @@
     await migratePin();
     migrateInfo();
 
+    ownerUnlocked = false;
+    taskScope = 'staff';
     if (sessionStorage.getItem(SS_UNLOCKED) === '1') {
       document.getElementById('lockScreen').hidden = true;
     } else {
@@ -1507,6 +1725,7 @@
     }
     updateDots();
     renderAll();
+    updateOwnerButtons();
     bindEvents();
 
     if (getSbConfig().url) startSync();
