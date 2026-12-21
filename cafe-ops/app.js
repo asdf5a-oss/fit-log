@@ -8,13 +8,8 @@
   const LS_SB_URL = 'cafeops_sb_url';
   const LS_SB_KEY = 'cafeops_sb_key';
   const LS_SB_OFF = 'cafeops_sb_off';
-  const SS_UNLOCKED = 'cafeops_unlocked';
-  const DEFAULT_PIN = '0328';
-  /* 2026-12-21 PIN 기본값 1219 → 0328 일회성 마이그레이션용 */
-  const LEGACY_PIN = '1219';
-  const PIN_VER = '2';
   /* 대표자 전용 2차 잠금 비밀번호 해시 (sha256('cafeops:v1:' + 비밀번호)) — 소스에 원문을 두지 않는다 */
-  const OWNER_HASH = 'bb7d506b35f38d1f667d606be719a1df7678c0e0ae916feca9192b12717e1025';
+  const OWNER_HASH = '59fa21d57b82ef7bdade1c3fe4401ad49f500f9e5683539bfa2ce91c07ee7acd';
 
   const T = {
     shopping: 'cafe_ops_shopping',
@@ -34,10 +29,8 @@
   let shopFilter = '전체';
   let credFilter = '전체';
   const revealed = new Set();
-  let pinBuf = '';
-  let pinBusy = false;
   /* 대표자 2차 잠금 해제 상태 — 메모리에만 유지(localStorage/sessionStorage 저장 안 함).
-     새로고침하거나 1차 잠금(lock)되면 다시 잠긴다. */
+     새로고침하거나 🔒 대표자 잠금을 누르면 다시 잠긴다. */
   let ownerUnlocked = false;
   /* 매장 업무 구분 탭: 'staff'(직원 업무, 기본) | 'owner'(대표자 업무) */
   let taskScope = 'staff';
@@ -97,16 +90,6 @@
       h2 = Math.imul(h2 ^ s.charCodeAt(i), 0x85ebca6b) >>> 0;
     }
     return 'fb' + h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
-  }
-
-  let pinHashCache = null;
-  function pinHashes() {
-    if (!pinHashCache) {
-      pinHashCache = Promise.all([hashPin(LEGACY_PIN), hashPin(DEFAULT_PIN)]).then(function (v) {
-        return { legacy: v[0], current: v[1] };
-      });
-    }
-    return pinHashCache;
   }
 
   /* ================= 초기 데이터 ================= */
@@ -192,7 +175,7 @@
     });
     return {
       shopping: [], tasks: tasks, info: info, creds: creds,
-      meta: { pin_hash: await hashPin(DEFAULT_PIN), created_at: ts }
+      meta: { created_at: ts }
     };
   }
 
@@ -233,29 +216,6 @@
         if (Number(x.sort) !== extraSort) { x.sort = extraSort; x.updated_at = ts; persist(T.info, 'upsert', x); }
       });
     setMeta('info_ver', INFO_VER);
-  }
-
-  /* 기본 PIN 1219 → 0328 일회성 마이그레이션 (로컬용)
-     - 구버전 meta(pin_ver 없음)이면서 pin_hash가 비어 있거나 1219 해시일 때만 0328로 바꾼다.
-     - 사용자가 직접 다른 번호로 바꾼 해시는 그대로 둔다. */
-  async function migratePin() {
-    if (state.meta.pin_ver === PIN_VER) return false;
-    const h = await pinHashes();
-    let changed = false;
-    const cur = state.meta.pin_hash;
-    if (!cur || cur === h.legacy) {
-      if (cur !== h.current) {
-        state.meta.pin_hash = h.current;
-        changed = true;
-      }
-    }
-    state.meta.pin_ver = PIN_VER;
-    saveLocal();
-    if (changed) {
-      persist(T.meta, 'upsert', { key: 'pin_hash', value: h.current, updated_at: nowISO() });
-    }
-    persist(T.meta, 'upsert', { key: 'pin_ver', value: PIN_VER, updated_at: nowISO() });
-    return changed;
   }
 
   function normalizeState(s) {
@@ -438,7 +398,6 @@
       await pushAllLocal();
       return;
     }
-    const localPin = state.meta.pin_hash;
     /* 예전 DB 행(scope 컬럼 없음)은 normalize 후 scope를 서버에 다시 올린다 */
     const scopeMissing = {};
     s.tasks.forEach(function (r) { if (r.scope !== 'owner' && r.scope !== 'staff') scopeMissing[r.id] = true; });
@@ -466,21 +425,6 @@
       else if (idx >= 0) arr[idx] = Object.assign({}, op.row);
       else arr.push(Object.assign({}, op.row));
     });
-    if (!next.meta.pin_hash && localPin) next.meta.pin_hash = localPin;
-    /* 서버 meta가 구버전(pin_ver 없음)이고 PIN이 1219이거나 비어 있으면 0328로 자동 전환 */
-    let pinMigrated = false;
-    if (next.meta.pin_ver !== PIN_VER) {
-      const ph = await pinHashes();
-      if (!next.meta.pin_hash || next.meta.pin_hash === ph.legacy) {
-        /* 이 기기에서 사용자가 직접 바꾼 PIN이 있으면 그 값을 살린다 */
-        const keepLocal = localPin && localPin !== ph.legacy;
-        const want = keepLocal ? localPin : ph.current;
-        if (next.meta.pin_hash !== want) pinMigrated = true;
-        next.meta.pin_hash = want;
-      }
-      next.meta.pin_ver = PIN_VER;
-      pinMigrated = true;
-    }
     state = normalizeState(next);
     migrateInfo();
     /* scope가 없던 기존 업무 행 마이그레이션 결과를 서버에 반영 */
@@ -494,14 +438,6 @@
     });
     if (scopePushed) scheduleFlush();
     saveLocal();
-    /* 서버에 PIN 해시가 없거나 구버전 PIN을 0328로 바꿨으면 올린다 */
-    if ((pinMigrated || !s.metaRows.some(function (r) { return r.key === 'pin_hash'; })) && state.meta.pin_hash) {
-      enqueue({ table: T.meta, type: 'upsert', pk: 'key', row: { key: 'pin_hash', value: state.meta.pin_hash, updated_at: nowISO() } });
-    }
-    if (pinMigrated) {
-      enqueue({ table: T.meta, type: 'upsert', pk: 'key', row: { key: 'pin_ver', value: PIN_VER, updated_at: nowISO() } });
-    }
-    if (pinMigrated) scheduleFlush();
     renderAll();
   }
 
@@ -836,14 +772,14 @@
     return ((Number(a.sort) || 0) - (Number(b.sort) || 0)) || String(a.created_at || '').localeCompare(String(b.created_at || ''));
   }
 
-  /* 대표자 2차 잠금 입력 화면 (🔑 아이디·비번 탭, 📋 대표자 업무 공통) */
+  /* 대표자 2차 잠금 입력 화면 (🔑 아이디·비번 탭, 📋 대표자 업무, 📄 계약서 공통) */
   function ownerLockHTML(ctx) {
     return '<div class="owner-lock">' +
       '<div class="owner-lock-ico" aria-hidden="true">🔐</div>' +
       '<div class="owner-lock-t">대표자 전용</div>' +
       '<div class="owner-lock-s">대표자 비밀번호를 입력하면 열려요.</div>' +
       '<form class="owner-form" data-owner-form="' + esc(ctx) + '" novalidate>' +
-        '<input class="input owner-input" type="password" name="ownerPw" placeholder="대표자 비밀번호" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="대표자 비밀번호">' +
+        '<input class="input owner-input" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]*" name="ownerPw" placeholder="대표자 비밀번호 4자리" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="대표자 비밀번호 4자리">' +
         '<div class="form-err" data-owner-err></div>' +
         '<button type="submit" class="btn primary grow">🔓 잠금 해제</button>' +
       '</form>' +
@@ -912,7 +848,7 @@
       return;
     }
 
-    /* 직원 업무(기본): 1차 PIN만 풀면 누구나 보고 체크·추가 가능 */
+    /* 직원 업무(기본): 누구나 보고 체크·추가 가능 */
     const staffSetup = state.tasks.filter(function (t) { return t.scope === 'staff' && t.section === 'setup'; }).sort(taskSort);
     const staffDaily = state.tasks.filter(function (t) { return t.scope === 'staff' && t.section === 'daily'; });
     if (staffSetup.length) {
@@ -1180,7 +1116,7 @@
           '<button type="button" class="mini-btn" data-eye="1" aria-label="비밀번호 보기">보기</button></div>' +
         '</label>' +
         field('메모', '<textarea class="input" name="f_memo" rows="2" placeholder="예: 권도진 님 명의 · 간편인증">' + esc(c.memo) + '</textarea>') +
-        '<p class="hint small">비밀번호는 공용 DB에 그대로 저장돼요. PIN은 화면 잠금용이니 꼭 필요한 계정만 적어 두세요.</p>',
+        '<p class="hint small">비밀번호는 공용 DB에 그대로 저장돼요. 대표자 전용 화면이니 꼭 필요한 계정만 적어 두세요.</p>',
       onSubmit: function (form) {
         const site = form.elements['f_site'].value.trim();
         if (!site) { formError(form, '사이트·서비스명을 적어 주세요.'); return false; }
@@ -2024,7 +1960,7 @@
   async function submitOwnerForm(form, ctx) {
     const inp = form.querySelector('input[name="ownerPw"]');
     const err = form.querySelector('[data-owner-err]');
-    const val = inp ? inp.value : '';
+    const val = inp ? inp.value.trim() : '';
     if (!val) { if (err) err.textContent = '대표자 비밀번호를 입력해 주세요.'; return; }
     let ok = false;
     try { ok = (await hashPin(val)) === OWNER_HASH; } catch (e) { ok = false; }
@@ -2155,21 +2091,6 @@
           '<button type="button" class="icon-btn sm" data-sheet-close aria-label="닫기">✕</button></div>' +
         '<div class="sheet-body">' +
           '<div class="set-block">' +
-            '<h4>PIN 잠금</h4>' +
-            '<form id="pinForm" novalidate>' +
-              field('현재 PIN', '<input class="input" id="pinCur" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4자리">') +
-              '<div class="form-row">' +
-                field('새 PIN', '<input class="input" id="pinNew" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4자리">') +
-                field('새 PIN 확인', '<input class="input" id="pinNew2" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="한 번 더">') +
-              '</div>' +
-              '<div class="form-err" id="pinErr"></div>' +
-              '<div class="btn-row">' +
-                '<button type="submit" class="btn primary">PIN 변경</button>' +
-                '<button type="button" class="btn ghost" id="btnLockNow">🔒 지금 잠그기</button>' +
-              '</div>' +
-            '</form>' +
-          '</div>' +
-          '<div class="set-block">' +
             '<h4>실시간 동기화 (Supabase)</h4>' +
             '<p class="set-state" id="setSyncState"></p>' +
             '<form id="sbForm" novalidate>' +
@@ -2186,7 +2107,7 @@
           '</div>' +
           '<div class="set-block">' +
             '<h4>안내</h4>' +
-            '<p class="hint">· PIN은 화면 잠금용이에요. 데이터는 Supabase에 그대로 저장되니 아주 민감한 정보는 적지 않는 편이 안전해요.<br>· Supabase를 연결하지 않아도 이 기기의 브라우저에 자동 저장돼요.</p>' +
+            '<p class="hint">· 앱을 열면 바로 들어가요. 대표자 전용 탭(🔑 아이디·비번, 🔒 대표자 업무, 📄 계약서)은 대표자 비밀번호로 잠겨 있고, 새로고침하거나 🔒 대표자 잠금을 누르면 다시 잠겨요.<br>· 데이터는 Supabase에 그대로 저장되니 아주 민감한 정보는 적지 않는 편이 안전해요.<br>· Supabase를 연결하지 않아도 이 기기의 브라우저에 자동 저장돼요.</p>' +
           '</div>' +
           '<div class="sheet-actions"><button type="button" class="btn primary grow" data-sheet-close>닫기</button></div>' +
         '</div>' +
@@ -2195,24 +2116,6 @@
     document.body.classList.add('sheet-open');
     bindSheetCommon();
     updateSettingsSyncState();
-
-    document.getElementById('btnLockNow').addEventListener('click', function () { closeSheet(); lock(); });
-
-    document.getElementById('pinForm').addEventListener('submit', async function (e) {
-      e.preventDefault();
-      const err = document.getElementById('pinErr'); err.textContent = '';
-      const cur = document.getElementById('pinCur').value.trim();
-      const n1 = document.getElementById('pinNew').value.trim();
-      const n2 = document.getElementById('pinNew2').value.trim();
-      if (!/^\d{4}$/.test(n1)) { err.textContent = '새 PIN은 숫자 4자리로 정해 주세요.'; return; }
-      if (n1 !== n2) { err.textContent = '새 PIN 두 번이 서로 달라요.'; return; }
-      const hCur = await hashPin(cur);
-      if (hCur !== state.meta.pin_hash) { err.textContent = '현재 PIN이 달라요.'; return; }
-      const hNew = await hashPin(n1);
-      setMeta('pin_hash', hNew);
-      toast('PIN을 바꿨어요');
-      closeSheet();
-    });
 
     document.getElementById('sbForm').addEventListener('submit', async function (e) {
       e.preventDefault();
@@ -2255,63 +2158,6 @@
       setSyncUI(); updateSettingsSyncState();
       toast('로컬 모드로 바꿨어요 (이 기기 데이터는 그대로)');
     });
-  }
-
-  /* ================= PIN 잠금 ================= */
-  function setPinMsg(msg) {
-    const el = document.getElementById('pinMsg');
-    if (el) el.textContent = msg || '';
-  }
-  function updateDots() {
-    $$('#pinDots i').forEach(function (d, i) { d.classList.toggle('on', i < pinBuf.length); });
-  }
-  function pinPress(k) {
-    if (pinBusy) return;
-    if (k === 'del') { pinBuf = pinBuf.slice(0, -1); updateDots(); return; }
-    if (k === 'clr') { pinBuf = ''; updateDots(); setPinMsg(''); return; }
-    if (!/^[0-9]$/.test(k) || pinBuf.length >= 4) return;
-    pinBuf += k; updateDots(); setPinMsg('');
-    if (pinBuf.length === 4) { pinBusy = true; setTimeout(submitPin, 140); }
-  }
-  async function submitPin() {
-    const h = await hashPin(pinBuf);
-    if (h === state.meta.pin_hash) {
-      pinBusy = false;
-      unlock();
-    } else {
-      setPinMsg('PIN이 달라요. 다시 입력해 주세요.');
-      const box = document.getElementById('pinDots');
-      box.classList.add('shake');
-      setTimeout(function () {
-        box.classList.remove('shake');
-        pinBuf = ''; updateDots(); pinBusy = false;
-      }, 480);
-    }
-  }
-  function lock() {
-    sessionStorage.removeItem(SS_UNLOCKED);
-    revealed.clear();
-    /* 1차 잠금(앱 잠그기/새로고침)되면 대표자 2차 잠금도 다시 걸린다 */
-    ownerUnlocked = false;
-    taskScope = 'staff';
-    resetContractModel();
-    closeSheet();
-    pinBuf = ''; pinBusy = false; updateDots(); setPinMsg('');
-    document.getElementById('lockScreen').hidden = false;
-    document.documentElement.classList.add('is-locked');
-    renderAll();
-    updateOwnerButtons();
-  }
-  function unlock() {
-    sessionStorage.setItem(SS_UNLOCKED, '1');
-    pinBuf = ''; pinBusy = false; updateDots(); setPinMsg('');
-    document.getElementById('lockScreen').hidden = true;
-    document.documentElement.classList.remove('is-locked');
-    /* 1차 잠금만 풀린다 — 대표자 2차 잠금은 별도 비밀번호로 다시 해제 */
-    ownerUnlocked = false;
-    renderAll();
-    updateOwnerButtons();
-    toast('잠금 해제');
   }
 
   /* ================= 탭 ================= */
@@ -2501,18 +2347,6 @@
       b.addEventListener('click', function () { toggleOwnerLock(b.id); });
     });
 
-    /* 잠금 화면 키패드 */
-    document.getElementById('keypad').addEventListener('click', function (e) {
-      const b = e.target.closest('[data-key]');
-      if (b) pinPress(b.dataset.key);
-    });
-    document.addEventListener('keydown', function (e) {
-      if (document.getElementById('lockScreen').hidden) return;
-      if (/^[0-9]$/.test(e.key)) pinPress(e.key);
-      else if (e.key === 'Backspace') pinPress('del');
-      else if (e.key === 'Escape') pinPress('clr');
-    });
-
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden && sb.cfg && !sb.pulling) pullAll();
     });
@@ -2529,26 +2363,16 @@
 
   /* ================= 시작 ================= */
   async function init() {
-    let loaded = loadLocalState();
+    const loaded = loadLocalState();
     if (!loaded) {
       state = await buildSeedState();
       saveLocal();
-    } else if (!state.meta.pin_hash) {
-      state.meta.pin_hash = await hashPin(DEFAULT_PIN);
-      saveLocal();
     }
-    await migratePin();
     migrateInfo();
 
     ownerUnlocked = false;
     taskScope = 'staff';
     resetContractModel();
-    if (sessionStorage.getItem(SS_UNLOCKED) === '1') {
-      document.getElementById('lockScreen').hidden = true;
-    } else {
-      document.getElementById('lockScreen').hidden = false;
-    }
-    updateDots();
     renderAll();
     updateOwnerButtons();
     bindEvents();

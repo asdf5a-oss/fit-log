@@ -29,7 +29,6 @@
     --chip-on-bg:#1A287B; --chip-on-ink:#FFFFFF;
     --head-bg:linear-gradient(135deg,#1A287B 0%,#22389B 100%);
     --head-ink:#FFFFFF; --head-sub:#8FD9F7;
-    --lock-bg:radial-gradient(120% 78% at 50% 0%, #2A48B8 0%, #1A287B 48%, #111A55 100%);
   }
   @media (prefers-color-scheme: dark){
     :root{
@@ -44,12 +43,10 @@
       --chip-on-bg:#2E46B8; --chip-on-ink:#FFFFFF;
       --head-bg:linear-gradient(135deg,#151F63 0%,#1D2F8C 100%);
       --head-ink:#FFFFFF; --head-sub:#8FD9F7;
-      --lock-bg:radial-gradient(120% 78% at 50% 0%, #1E338F 0%, #141E63 48%, #0A1038 100%);
     }
   }
   *,*::before,*::after{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
   html{-webkit-text-size-adjust:100%}
-  html.is-locked,html.is-locked body{overflow:hidden}
   body{
     margin:0; background:var(--cream); color:var(--ink);
     font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",Pretendard,"Noto Sans KR","Malgun Gothic",sans-serif;
@@ -398,7 +395,7 @@
   @media print{
     html,body{background:#fff !important;}
     body{-webkit-print-color-adjust:exact; print-color-adjust:exact; color:#14204A;}
-    .app-head,.tabbar,#sheetWrap,#toast,#lockScreen,.no-print{display:none !important;}
+    .app-head,.tabbar,#sheetWrap,#toast,.no-print{display:none !important;}
     .wrap{max-width:none; padding:0; margin:0;}
     main > .panel{display:none !important;}
     #panel-contract{display:block !important; padding:0; margin:0;}
@@ -424,37 +421,10 @@
     .doc .clause, .doc table.doc-party, .doc table.doc-wage, .doc table.doc-sign{break-inside:avoid; page-break-inside:avoid;}
   }
 
-  /* ---------- PIN 잠금 화면 ---------- */
-  .lock{
-    position:fixed; inset:0; z-index:100; background:var(--lock-bg); display:flex; align-items:center; justify-content:center;
-    padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom)); overflow-y:auto;
-  }
-  .lock-inner{width:100%; max-width:340px; text-align:center}
-  .lock-brand small{display:block; font-size:11px; letter-spacing:.18em; font-weight:800; color:#8FD9F7}
-  .lock-logo{display:block; width:208px; max-width:78%; height:auto; margin:0 auto 16px; filter:drop-shadow(0 6px 16px rgba(0,0,0,.28))}
-  .lock-brand h1{margin:2px 0 0; font-size:21px; letter-spacing:-.03em; font-weight:800; color:#FFFFFF}
-  .lock-brand p{margin:6px 0 0; font-size:13px; color:#B9CBF7}
-  .pin-dots{display:flex; justify-content:center; gap:16px; margin:30px 0 8px}
-  .pin-dots i{
-    width:16px; height:16px; border-radius:50%; border:2px solid rgba(255,255,255,.42); background:transparent;
-    transition:background .12s, border-color .12s, transform .12s;
-  }
-  .pin-dots i.on{background:#5BCBF5; border-color:#5BCBF5; transform:scale(1.08)}
-  .pin-dots.shake{animation:shake .42s ease}
   @keyframes shake{
     0%,100%{transform:translateX(0)} 20%{transform:translateX(-8px)} 40%{transform:translateX(7px)}
     60%{transform:translateX(-5px)} 80%{transform:translateX(3px)}
   }
-  .pin-msg{min-height:22px; font-size:13px; font-weight:700; color:#FFB3A7}
-  .keypad{display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-top:14px}
-  .key{
-    height:66px; border-radius:20px; border:1px solid rgba(255,255,255,.18); background:rgba(255,255,255,.10); color:#FFFFFF;
-    font-size:24px; font-weight:600; box-shadow:0 4px 14px rgba(3,8,40,.22); display:flex; align-items:center; justify-content:center;
-    user-select:none; -webkit-user-select:none; backdrop-filter:blur(6px);
-  }
-  .key:active{background:rgba(255,255,255,.22); transform:scale(.96)}
-  .key.fn{font-size:16px; font-weight:800; color:#B9CBF7; background:transparent; box-shadow:none; border-color:transparent}
-  .key.blank{visibility:hidden; pointer-events:none}
 
   /* ---------- 토스트 ---------- */
   #toast{
@@ -577,33 +547,6 @@
     </button>
   </div>
 </nav>
-
-<!-- PIN 잠금 -->
-<div class="lock" id="lockScreen" hidden>
-  <div class="lock-inner">
-    <div class="lock-brand">
-      <img class="lock-logo" src="brand-logo.png?v=20261221" alt="COFFEE SAPIENS">
-      <h1>커피사피엔스 가산 한라원앤원 관리수첩</h1>
-      <p>PIN 4자리를 입력하세요</p>
-    </div>
-    <div class="pin-dots" id="pinDots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-    <div class="pin-msg" id="pinMsg" aria-live="polite"></div>
-    <div class="keypad" id="keypad">
-      <button type="button" class="key" data-key="1">1</button>
-      <button type="button" class="key" data-key="2">2</button>
-      <button type="button" class="key" data-key="3">3</button>
-      <button type="button" class="key" data-key="4">4</button>
-      <button type="button" class="key" data-key="5">5</button>
-      <button type="button" class="key" data-key="6">6</button>
-      <button type="button" class="key" data-key="7">7</button>
-      <button type="button" class="key" data-key="8">8</button>
-      <button type="button" class="key" data-key="9">9</button>
-      <button type="button" class="key fn" data-key="clr" aria-label="지우기">C</button>
-      <button type="button" class="key" data-key="0">0</button>
-      <button type="button" class="key fn" data-key="del" aria-label="한 자리 지우기">⌫</button>
-    </div>
-  </div>
-</div>
 
 <!-- 바텀시트 -->
 <div id="sheetWrap"></div>
