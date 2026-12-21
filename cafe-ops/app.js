@@ -41,6 +41,9 @@
   let ownerUnlocked = false;
   /* 매장 업무 구분 탭: 'staff'(직원 업무, 기본) | 'owner'(사장님 업무) */
   let taskScope = 'staff';
+  /* 계약서 작업 모델(메모리) · 불러온 초안 id */
+  let contractModel = null;
+  let contractLoadedId = null;
   let sheetKeyHandler = null;
   let toastTimer = null;
   let pullTimer = null;
@@ -1214,6 +1217,792 @@
     });
   }
 
+  /* ================= 계약서 (사장님 전용) ================= */
+  const OWNER_BIZ = {
+    shop: '커피사피엔스 가산 한라원앤원점',
+    owner: '권도진',
+    regNo: '245-32-02029',
+    addr: '서울특별시 금천구 가산디지털2로 101, 1층 119호'
+  };
+  const CONTRACT_DRAFT_PREFIX = 'contract_draft_';
+  const CONTRACT_TYPES = {
+    hourly:    { title: '단기 근로계약서', sub: '커피사피엔스 가산 한라원앤원점 | 기간제 단기 근로계약', doc: '단기 근로계약서', file: '단기_근로계약서', short: '단기 근로(시급)' },
+    monthly:   { title: '근로계약서', sub: '커피사피엔스 가산 한라원앤원점 | 월급제 근로계약', doc: '근로계약서', file: '근로계약서', short: '월급 근로' },
+    freelance: { title: '업무위탁 계약서', sub: '커피사피엔스 가산 한라원앤원점 | 프리랜서(사업소득 3.3% 원천징수) 계약', doc: '업무위탁 계약서', file: '업무위탁_계약서', short: '프리랜서 3.3%' }
+  };
+  const MIN_WAGE_BY_YEAR = { 2025: 10030, 2026: 10320 };
+  /* 법정공휴일 (대체공휴일 포함 · 실 근무일수 자동 계산용) */
+  const KR_HOLIDAYS = {
+    '2026-01-01': '신정', '2026-02-16': '설 연휴', '2026-02-17': '설날', '2026-02-18': '설 연휴',
+    '2026-03-01': '삼일절', '2026-03-02': '대체공휴일', '2026-05-05': '어린이날',
+    '2026-05-24': '부처님오신날', '2026-05-25': '대체공휴일', '2026-06-03': '지방선거일', '2026-06-06': '현충일',
+    '2026-08-15': '광복절', '2026-08-17': '대체공휴일', '2026-09-24': '추석 연휴', '2026-09-25': '추석', '2026-09-26': '추석 연휴',
+    '2026-10-03': '개천절', '2026-10-05': '대체공휴일', '2026-10-09': '한글날', '2026-12-25': '성탄절',
+    '2027-01-01': '신정', '2027-02-06': '설 연휴', '2027-02-07': '설날', '2027-02-08': '설 연휴', '2027-03-01': '삼일절',
+    '2027-05-05': '어린이날', '2027-05-13': '부처님오신날', '2027-06-06': '현충일', '2027-08-15': '광복절', '2027-08-16': '대체공휴일',
+    '2027-09-14': '추석 연휴', '2027-09-15': '추석', '2027-09-16': '추석 연휴', '2027-10-03': '개천절', '2027-10-04': '대체공휴일',
+    '2027-10-09': '한글날', '2027-10-11': '대체공휴일', '2027-12-25': '성탄절'
+  };
+  const C_FIELD_MAP = {
+    name: 'name', rrn: 'rrn', phone: 'phone', address: 'address', bank: 'bank', account: 'account', holder: 'holder',
+    start: 'startDate', end: 'endDate', daysmode: 'workDaysMode', dayscustom: 'workDaysCustom', holidayoff: 'holidayOff',
+    starttime: 'startTime', endtime: 'endTime', break: 'breakMin', days: 'days',
+    hourly: 'hourly', hourlyinclude: 'hourlyInclude', monthly: 'monthly', allowance: 'allowanceMode',
+    paymonth: 'payMonthDay', paydate: 'payDate', signdate: 'signDate', freetotal: 'freeTotal'
+  };
+  const NUMBER_FIELDS = ['breakMin', 'days', 'hourly', 'monthly', 'freeTotal'];
+
+  function blankContractModel() {
+    const t = todayStr();
+    return {
+      type: 'hourly', name: '', rrn: '', phone: '', address: '', bank: '', account: '', holder: '',
+      startDate: t, endDate: t, workDaysMode: 'weekday', workDaysCustom: '', holidayOff: true,
+      startTime: '09:00', endTime: '18:00', breakMin: 60, breakManual: false,
+      days: '', daysManual: false,
+      hourly: 10320, hourlyInclude: true, monthly: 2300000, allowanceMode: 'included',
+      freeMode: 'hourly', freeTotal: 0,
+      payDate: '', payMonthDay: '매월 10일', signDate: t, savedAt: ''
+    };
+  }
+  /* 기본 예시: 최예진 님 단기 근로계약 조건 (2026-12-21~12-31, 07:00~16:00, 시급 13,000원) */
+  const YEJIN_PRESET = {
+    type: 'hourly', name: '최예진', rrn: '010301 - _______', phone: '010-7379-1749',
+    address: '경기도 광명시 목감로 202 레베랑스 201호', bank: '', account: '', holder: '',
+    startDate: '2026-12-21', endDate: '2026-12-31', workDaysMode: 'weekday', workDaysCustom: '', holidayOff: true,
+    startTime: '07:00', endTime: '16:00', breakMin: 60, breakManual: false,
+    days: '', daysManual: false,
+    hourly: 13000, hourlyInclude: true, monthly: 2300000, allowanceMode: 'included',
+    freeMode: 'hourly', freeTotal: 816129,
+    payDate: '2026-12-31', payMonthDay: '매월 10일', signDate: '2026-12-21', savedAt: ''
+  };
+
+  function cloneModel(m) { return JSON.parse(JSON.stringify(m)); }
+  function normalizeContractModel(d) {
+    const base = blankContractModel();
+    const out = Object.assign(base, d || {});
+    if (!CONTRACT_TYPES[out.type]) out.type = 'hourly';
+    if (out.workDaysMode !== 'weekday' && out.workDaysMode !== 'daily' && out.workDaysMode !== 'custom') out.workDaysMode = 'weekday';
+    if (out.allowanceMode !== 'included' && out.allowanceMode !== 'separate') out.allowanceMode = 'included';
+    if (out.freeMode !== 'hourly' && out.freeMode !== 'total') out.freeMode = 'hourly';
+    out.holidayOff = out.holidayOff !== false;
+    out.hourlyInclude = out.hourlyInclude !== false;
+    out.breakManual = !!out.breakManual;
+    out.daysManual = !!out.daysManual;
+    return out;
+  }
+  function resetContractModel() {
+    contractModel = normalizeContractModel(cloneModel(YEJIN_PRESET));
+    contractLoadedId = null;
+  }
+
+  /* --- 날짜·숫자 도구 --- */
+  function parseYMD(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ''));
+    if (!m) return null;
+    return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  }
+  function ymdOf(d) {
+    return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+  }
+  function fmtKDate(ymd) {
+    const p = String(ymd || '').split('-');
+    if (p.length !== 3 || !/^\d{4}$/.test(p[0])) return ymd || '';
+    return p[0] + '년 ' + Number(p[1]) + '월 ' + Number(p[2]) + '일';
+  }
+  function fmtMD(ymd) {
+    const p = String(ymd || '').split('-');
+    if (p.length !== 3) return ymd || '';
+    return Number(p[1]) + '월 ' + Number(p[2]) + '일';
+  }
+  function yearOf(ymd) {
+    const m = /^(\d{4})/.exec(String(ymd || ''));
+    return m ? Number(m[1]) : new Date().getFullYear();
+  }
+  function money(n) {
+    n = Number(n);
+    if (!isFinite(n)) n = 0;
+    return Math.round(n).toLocaleString('ko-KR');
+  }
+  function won(n) { return money(n) + '원'; }
+  function toNum(v) { const n = Number(v); return isFinite(n) ? n : 0; }
+  function round2(n) { return Math.round(n * 100) / 100; }
+  function fmtHours(h) {
+    h = round2(h || 0);
+    return (Math.round(h * 100) % 100 === 0) ? String(Math.round(h)) : String(h);
+  }
+  function timeToMin(t) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ''));
+    if (!m) return null;
+    return Number(m[1]) * 60 + Number(m[2]);
+  }
+  function breakText(min) {
+    min = Math.max(0, Math.round(toNum(min)));
+    if (!min) return '0분';
+    const h = Math.floor(min / 60), m = min % 60;
+    return (h ? h + '시간' : '') + (h && m ? ' ' : '') + (m ? m + '분' : '');
+  }
+  function legalBreakMin(spanMin) {
+    if (spanMin >= 480) return 60;
+    if (spanMin >= 240) return 30;
+    return 0;
+  }
+  function dayTokens(str) {
+    const idx = { '일': 0, '월': 1, '화': 2, '수': 3, '목': 4, '금': 5, '토': 6 };
+    const set = new Set();
+    String(str || '').split(/[,\s·\/]+/).filter(Boolean).forEach(function (p) {
+      const r = p.split(/[~\-–]/);
+      if (r.length === 2 && idx[r[0]] != null && idx[r[1]] != null) {
+        let i = idx[r[0]];
+        for (let k = 0; k < 8; k++) { set.add(i); if (i === idx[r[1]]) break; i = (i + 1) % 7; }
+      } else if (idx[p] != null) set.add(idx[p]);
+    });
+    return set.size ? set : null;
+  }
+  function allowedDays(m) {
+    if (m.workDaysMode === 'daily') return new Set([0, 1, 2, 3, 4, 5, 6]);
+    if (m.workDaysMode === 'custom') return dayTokens(m.workDaysCustom);
+    return new Set([1, 2, 3, 4, 5]);
+  }
+  function datesInRange(start, end) {
+    const s = parseYMD(start); if (!s) return [];
+    let e = parseYMD(end) || s;
+    if (e < s) return [];
+    const out = [];
+    let cur = new Date(s);
+    while (cur <= e && out.length < 3700) { out.push(ymdOf(cur)); cur.setUTCDate(cur.getUTCDate() + 1); }
+    return out;
+  }
+  function computeWorkDates(m) {
+    const allowed = allowedDays(m);
+    if (!allowed) return [];
+    return datesInRange(m.startDate, m.endDate || m.startDate).filter(function (d) {
+      const dow = parseYMD(d).getUTCDay();
+      return allowed.has(dow) && !(m.holidayOff && KR_HOLIDAYS[d]);
+    });
+  }
+  function compressDates(dates) {
+    const out = [];
+    let i = 0;
+    while (i < dates.length) {
+      let j = i;
+      while (j + 1 < dates.length) {
+        const a = parseYMD(dates[j]), b = parseYMD(dates[j + 1]);
+        if (!a || !b || (b - a) !== 86400000) break;
+        j++;
+      }
+      out.push([dates[i], dates[j]]);
+      i = j + 1;
+    }
+    return out;
+  }
+  function rangeText(dates) {
+    if (!dates.length) return '';
+    return compressDates(dates).map(function (r) {
+      if (r[0] === r[1]) return fmtKDate(r[0]);
+      if (r[0].slice(0, 4) === r[1].slice(0, 4)) return fmtKDate(r[0]) + ' ~ ' + fmtMD(r[1]);
+      return fmtKDate(r[0]) + ' ~ ' + fmtKDate(r[1]);
+    }).join(', ');
+  }
+  function shortRangeText(dates) {
+    if (!dates.length) return '';
+    const sm = dates[0].slice(0, 7), em = dates[dates.length - 1].slice(0, 7);
+    if (dates.length > 10) return '';
+    return compressDates(dates).map(function (r) {
+      if (r[0] === r[1]) return fmtMD(r[0]);
+      if (r[0].slice(0, 4) !== r[1].slice(0, 4)) return fmtKDate(r[0]) + ' ~ ' + fmtKDate(r[1]);
+      if (sm === em) return fmtMD(r[0]) + '~' + Number(r[1].slice(8, 10)) + '일';
+      return fmtMD(r[0]) + ' ~ ' + fmtMD(r[1]);
+    }).join(', ');
+  }
+
+  /* --- 계약 계산 --- */
+  function computeContract(m) {
+    const c = {};
+    const sm = timeToMin(m.startTime), em = timeToMin(m.endTime);
+    let spanMin = 0;
+    if (sm != null && em != null) { spanMin = em - sm; if (spanMin < 0) spanMin += 24 * 60; }
+    c.spanMin = spanMin;
+    c.breakMin = Math.max(0, Math.min(600, Math.round(toNum(m.breakMin))));
+    c.dailyMin = Math.max(0, spanMin - c.breakMin);
+    c.dailyHours = c.dailyMin / 60;
+    c.dailyHoursText = fmtHours(c.dailyHours);
+    c.weeklyDays = (function () { const a = allowedDays(m); return a ? a.size : 0; })();
+    c.weeklyHours = c.weeklyDays * c.dailyHours;
+    c.workDates = computeWorkDates(m);
+    c.autoDays = c.workDates.length;
+    c.daysManual = !!m.daysManual && m.days !== '' && m.days != null;
+    c.days = c.daysManual ? Math.max(0, Math.round(toNum(m.days))) : c.autoDays;
+    c.totalHours = round2(c.dailyHours * c.days);
+    c.totalHoursText = fmtHours(c.totalHours);
+    c.hourly = Math.max(0, toNum(m.hourly));
+    c.hourlyInclude = !!m.hourlyInclude;
+    c.minWageYear = yearOf(m.startDate);
+    c.minWage = MIN_WAGE_BY_YEAR[c.minWageYear] || 10320;
+    c.baseHourly = c.hourly;
+    c.holidayPay = 0;
+    if (c.hourlyInclude && c.hourly > 0) {
+      const ratio = c.weeklyHours >= 15 ? 1.2 : 1;
+      c.baseHourly = Math.round(c.hourly / ratio);
+      c.holidayPay = c.hourly - c.baseHourly;
+    }
+    c.weeklyHolidayEligible = c.weeklyHours >= 15;
+    c.freeMode = m.freeMode === 'total' ? 'total' : 'hourly';
+    c.monthly = Math.max(0, toNum(m.monthly));
+    c.allowanceMode = m.allowanceMode === 'separate' ? 'separate' : 'included';
+    if (m.type === 'monthly') {
+      c.gross = 0; c.freeHourly = 0;
+    } else if (m.type === 'freelance' && c.freeMode === 'total') {
+      c.gross = Math.max(0, Math.round(toNum(m.freeTotal)));
+      c.freeHourly = c.totalHours > 0 ? Math.round(c.gross / c.totalHours) : 0;
+    } else {
+      c.gross = Math.round(c.hourly * c.totalHours);
+      c.freeHourly = c.hourly;
+    }
+    c.tax3 = Math.round(c.gross * 0.03);
+    c.tax03 = Math.round(c.gross * 0.003);
+    c.taxTotal = c.tax3 + c.tax03;
+    c.net = c.gross - c.taxTotal;
+    return c;
+  }
+
+  /* --- 계약서 본문 HTML (미리보기 = 인쇄 내용) --- */
+  function rrnText(m) {
+    const v = String(m.rrn || '').trim();
+    if (!v) return '<span class="dd" style="min-width:8em"></span>';
+    if (/^\d{6}$/.test(v)) return esc(v) + ' - <span class="dd" style="min-width:4.5em"></span>';
+    if (/^\d{6}\s*-$/.test(v)) return esc(v.replace(/\s*-$/, '')) + ' - <span class="dd" style="min-width:4.5em"></span>';
+    return esc(v);
+  }
+  function rrnPlain(m) {
+    const v = String(m.rrn || '').trim();
+    if (!v) return '_________________'; 
+    if (/^\d{6}$/.test(v)) return v + ' - _______';
+    if (/^\d{6}\s*-$/.test(v)) return v.replace(/\s*-$/, '') + ' - _______';
+    return v;
+  }
+  function accountLine(m) {
+    const bank = String(m.bank || '').trim(), acc = String(m.account || '').trim(), holder = String(m.holder || '').trim();
+    if (!bank && !acc && !holder) return '은행 ______________________ 계좌번호 ______________________________ 예금주 ______________';
+    return '은행 ' + (bank || '__________') + ' · 계좌번호 ' + (acc || '____________________') + ' · 예금주 ' + (holder || '__________');
+  }
+  function holidaySentence(m) {
+    const end = m.endDate || m.startDate;
+    const inRange = datesInRange(m.startDate, end);
+    const hols = inRange.filter(function (d) { return KR_HOLIDAYS[d]; });
+    const holText = hols.length && hols.length <= 5 ? hols.map(function (d) { return fmtKDate(d) + ' ' + KR_HOLIDAYS[d]; }).join(', ') : '';
+    const weekend = inRange.filter(function (d) { const w = parseYMD(d).getUTCDay(); return w === 0 || w === 6; });
+    const wkText = shortRangeText(weekend);
+    if (m.workDaysMode === 'weekday') {
+      let s = '토·일요일' + (wkText ? '(' + wkText + ')' : '');
+      if (m.holidayOff) s += ' 및 법정공휴일' + (holText ? '(' + holText + ')' : '') + '은 휴무로 한다.';
+      else s += '은 휴무로 하며, 법정공휴일에는 근무한다.';
+      return s;
+    }
+    if (m.workDaysMode === 'daily') {
+      return m.holidayOff ? ('매일 근무를 원칙으로 하며, 법정공휴일' + (holText ? '(' + holText + ')' : '') + '은 휴무로 한다.')
+        : '매일 근무를 원칙으로 하며, 법정공휴일에도 근무한다.';
+    }
+    const ct = String(m.workDaysCustom || '').trim() || '별도 지정';
+    return '근무요일은 ' + esc(ct) + '로 하며, ' + (m.holidayOff ? ('법정공휴일' + (holText ? '(' + holText + ')' : '') + '은 휴무로 한다.') : '법정공휴일에도 근무한다.');
+  }
+  function actualDaysText(m, c) {
+    if (!m.startDate) return '별도 협의';
+    const md = m.workDaysMode === 'weekday' ? '평일(월~금)' : (m.workDaysMode === 'daily' ? '매일' : (String(m.workDaysCustom || '').trim() || '직접 입력'));
+    if (c.daysManual) return '근무요일 ' + md + ', 총 ' + c.days + '일';
+    if (!c.workDates.length) return '총 ' + c.days + '일';
+    const rt = rangeText(c.workDates);
+    /* 기간이 길어 구간이 많으면 한 줄로 줄여서 A4 1장을 지킨다 */
+    if (compressDates(c.workDates).length > 3 || rt.length > 70) {
+      const p = fmtKDate(m.startDate) + (m.endDate ? ' ~ ' + fmtKDate(m.endDate) : '');
+      return p + ' 중 ' + md + ' 총 ' + c.days + '일';
+    }
+    return rt + ' (총 ' + c.days + '일)';
+  }
+  function weeklyDesc(m) {
+    if (m.workDaysMode === 'weekday') return '평일(월~금)';
+    if (m.workDaysMode === 'daily') return '매일';
+    return String(m.workDaysCustom || '').trim() || '직접 입력';
+  }
+  function payDateText(m) { return m.payDate ? fmtKDate(m.payDate) : '계약 종료일'; }
+  function wageRowsHTML(rows) {
+    return '<table class="doc-wage">' + rows.map(function (r) {
+      const cls = r[2] ? ' class="hl num"' : '';
+      return '<tr' + cls + '><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>';
+    }).join('') + '</table>';
+  }
+  function clauseHTML(no, title, items) {
+    return '<div class="clause"><h3>제' + no + '조 (' + title + ')</h3>' + items.map(function (t) { return '<p>' + t + '</p>'; }).join('') + '</div>';
+  }
+  function signBlockHTML(m) {
+    const isFree = m.type === 'freelance';
+    const left = isFree ? '위탁자 (갑)' : '사용자 (갑)';
+    const right = isFree ? '수탁자 (을)' : '근로자 (을)';
+    return '<p class="doc-date">' + esc(fmtKDate(m.signDate)) + '</p>' +
+      '<table class="doc-sign"><tr><th>' + left + '</th><th>' + right + '</th></tr>' +
+      '<tr><td><b>' + esc(OWNER_BIZ.shop) + '</b><br>대표자 ' + esc(OWNER_BIZ.owner) + '<span class="sig-space">(서명 또는 인)</span></td>' +
+      '<td>성명 ' + esc(m.name || '') + '<br>주민등록번호 ' + esc(rrnPlain(m)) + '<br>연락처 ' + esc(m.phone || '') + '<span class="sig-space">(서명 또는 인)</span></td></tr></table>';
+  }
+  function buildContractHTML(m, c) {
+    const t = CONTRACT_TYPES[m.type] || CONTRACT_TYPES.hourly;
+    const isFree = m.type === 'freelance';
+    const partyL = isFree ? '위탁자 (갑)' : '사용자 (갑)';
+    const partyR = isFree ? '수탁자 (을)' : '근로자 (을)';
+    const acctLabel = isFree ? '입금계좌' : '지급계좌';
+    let html = '<div class="doc">';
+    html += '<div class="doc-top"><span>' + esc(OWNER_BIZ.shop) + ' · ' + esc(t.doc) + '</span><span>A4 1 / 1</span></div>';
+    html += '<h1 class="doc-title">' + esc(t.title) + '</h1>';
+    html += '<p class="doc-sub">' + esc(t.sub) + '</p>';
+    const intro = isFree ? '위탁자(갑)와 수탁자(을)는 아래와 같이 단기 업무위탁 계약을 체결하고, 이를 성실히 이행할 것을 약정한다.'
+      : (m.type === 'monthly' ? '사용자(갑)와 근로자(을)는 아래와 같이 근로계약을 체결하고, 이를 성실히 이행할 것을 약정한다.'
+        : '사용자(갑)와 근로자(을)는 아래와 같이 단기 근로계약을 체결하고, 이를 성실히 이행할 것을 약정한다.');
+    html += '<p class="doc-intro">' + intro + '</p>';
+    html += '<table class="doc-party">' +
+      '<tr><th class="sec" colspan="4">' + partyL + '</th></tr>' +
+      '<tr><td class="k">상호</td><td colspan="3">' + esc(OWNER_BIZ.shop) + '</td></tr>' +
+      '<tr><td class="k">대표자</td><td>' + esc(OWNER_BIZ.owner) + '</td><td class="k">사업자등록번호</td><td>' + esc(OWNER_BIZ.regNo) + '</td></tr>' +
+      '<tr><td class="k">사업장 소재지</td><td colspan="3">' + esc(OWNER_BIZ.addr) + '</td></tr>' +
+      '<tr><th class="sec" colspan="4">' + partyR + '</th></tr>' +
+      '<tr><td class="k">성명</td><td>' + esc(m.name || '') + '</td><td class="k">주민등록번호</td><td class="nw">' + rrnText(m) + '</td></tr>' +
+      '<tr><td class="k">연락처</td><td class="nw">' + esc(m.phone || '') + '</td><td class="k">주소</td><td>' + esc(m.address || '') + '</td></tr>' +
+      '<tr><td class="k">' + acctLabel + '</td><td colspan="3">' + esc(accountLine(m)) + '</td></tr>' +
+      '</table>';
+
+    const addrFull = OWNER_BIZ.addr + ' (' + OWNER_BIZ.shop + ')';
+    const period = m.startDate ? (fmtKDate(m.startDate) + (m.endDate ? ' ~ ' + fmtKDate(m.endDate) : (m.type === 'monthly' ? '부터 (기간의 정함 없음)' : ''))) : '별도 협의';
+    const breakTxt = breakText(c.breakMin);
+
+    if (m.type === 'hourly') {
+      const breakdown = c.hourlyInclude
+        ? (c.weeklyHolidayEligible ? ('기본시급 ' + won(c.baseHourly) + ' + 주휴수당 ' + won(c.holidayPay) + ', 식대 포함') : '주휴수당·식대 포함(주 15시간 미만으로 주휴수당 미해당)')
+        : '주휴수당·식대 별도';
+      let mwLine;
+      if (c.hourly < c.minWage) mwLine = '위 시급은 ' + c.minWageYear + '년 최저임금(시간급 ' + money(c.minWage) + '원) 미만이므로 최저임금 이상으로 조정하여야 한다.';
+      else if (c.hourlyInclude && c.baseHourly < c.minWage) mwLine = '다만 주휴수당을 제외한 기본시급(' + money(c.baseHourly) + '원)이 ' + c.minWageYear + '년 최저임금(시간급 ' + money(c.minWage) + '원) 미만이므로 확인하여야 한다.';
+      else mwLine = '위 시급은 ' + c.minWageYear + '년 최저임금(시간급 ' + money(c.minWage) + '원) 이상이다.';
+      html += clauseHTML(1, '근로계약기간 및 근무장소·업무내용', [
+        '① 근로계약기간: ' + esc(period),
+        '② 근무장소: ' + esc(addrFull),
+        '③ 업무내용: 카페 음료 제조, 고객 응대, 매장 청결 관리 및 기타 매장 운영 보조'
+      ]);
+      html += clauseHTML(2, '근무일, 근로시간 및 휴게·휴일', [
+        '① 실제 근무일: ' + esc(actualDaysText(m, c)),
+        '② 휴일·휴무: ' + holidaySentence(m),
+        '③ 소정근로시간: ' + esc((m.startTime || '--:--') + ' ~ ' + (m.endTime || '--:--')) + ' (1일 실 근로시간 ' + esc(c.dailyHoursText) + '시간)',
+        '④ 휴게시간: 「근로기준법」 제54조에 따라 근무시간 중 ' + esc(breakTxt) + '의 법정 휴게시간을 부여한다(무급).',
+        '⑤ 총 실근로시간: ' + esc(c.totalHoursText) + '시간 (1일 ' + esc(c.dailyHoursText) + '시간 × ' + c.days + '일)'
+      ]);
+      html += clauseHTML(3, '임금 및 지급방법', [
+        '① 시급: ' + esc(won(c.hourly)) + ' (' + esc(breakdown) + '). ' + esc(mwLine),
+      ]);
+      html += wageRowsHTML([
+        ['시급' + (c.hourlyInclude ? ' (기본시급 + 주휴수당 + 식대)' : ' (주휴수당·식대 별도)'), esc(won(c.hourly))],
+        ['총 실근로시간 (1일 ' + esc(c.dailyHoursText) + '시간 × ' + c.days + '일)', esc(c.totalHoursText) + '시간'],
+        ['세전 총 임금 (시급 ' + money(c.hourly) + '원 × ' + esc(c.totalHoursText) + '시간)', esc(won(c.gross)), 1],
+        ['공제', '소득세·지방소득세 및 4대보험료 등 법정 원천공제 (해당 시)'],
+        ['지급일', esc(payDateText(m)) + ' (또는 갑과 을의 상호 합의일)']
+      ]);
+      html += '<div class="clause">' +
+        '<p>② 세전 총 임금: ' + esc(won(c.gross)) + ' (시급 ' + money(c.hourly) + '원 × ' + esc(c.totalHoursText) + '시간)</p>' +
+        '<p>③ 공제 및 지급: 「소득세법」 및 「4대보험 관계법령」에 따라 원천공제 대상이 되는 세금 및 보험료(해당 시)를 공제한 후 지급한다.</p>' +
+        '<p>④ 지급일 및 방법: ' + esc(payDateText(m)) + '(또는 갑과 을의 상호 합의일)에 을이 지정한 위 지급계좌로 이체한다.</p></div>';
+      html += clauseHTML(4, '보건증, 위생·안전 및 비밀유지', [
+        '① 을은 근로 개시 전까지 「공중위생관리법」에 따른 건강진단결과서(보건증)를 발급받아 갑에게 제출하고, 그 사본을 매장에 비치하여야 한다.',
+        '② 을은 「식품위생법」 및 갑의 위생·안전 관리 기준을 준수하며, 청결한 복장과 개인 위생 수칙을 지킨다.',
+        '③ 을은 업무 중 알게 된 갑의 영업 정보(매출, 거래처, 레시피, 고객 정보 등)를 계약 기간 중은 물론 계약 종료 후에도 외부에 누설하거나 부당하게 이용하지 않는다.',
+        '④ 을은 매장의 시설과 집기를 선량한 관리자의 주의로 사용하며, 고의 또는 중대한 과실로 훼손한 경우 갑과 협의하여 변상한다.'
+      ]);
+      html += clauseHTML(5, '계약 해지 및 퇴직 정산', [
+        '① 갑 또는 을은 상대방에게 서면 또는 문자메시지로 통지하여 계약을 해지할 수 있다.',
+        '② 계약이 중도 해지되거나 기간이 만료된 경우, 임금은 실제 근로한 시간을 기준으로 제3조에 따라 계산·정산하여 지급한다.',
+        '③ 을이 정당한 사유 없이 근로를 이행하지 않거나 제4조의 위생·비밀유지 의무를 중대하게 위반한 경우, 갑은 계약을 해지할 수 있다.'
+      ]);
+      html += clauseHTML(6, '기타 및 근로계약서 교부', [
+        '① 본 계약서에 정하지 아니한 사항은 「근로기준법」 등 관계 법령에 따른다.',
+        '② 「근로기준법」 제17조에 따라 본 계약서를 2부 작성하여 갑과 을이 서명·날인한 후 각 1부씩 보관한다.'
+      ]);
+    } else if (m.type === 'monthly') {
+      const allowTxt = c.allowanceMode === 'included' ? '제수당·식대 포함' : '제수당 별도 지급';
+      html += clauseHTML(1, '근로계약기간 및 근무장소·업무내용', [
+        '① 근로계약기간: ' + esc(period),
+        '② 근무장소: ' + esc(addrFull),
+        '③ 업무내용: 카페 음료 제조, 고객 응대, 매장 청결 관리 및 기타 매장 운영 보조'
+      ]);
+      html += clauseHTML(2, '근무일, 근로시간 및 휴게·휴일', [
+        '① 근무일: ' + esc(weeklyDesc(m)) + ' (주 ' + c.weeklyDays + '일)',
+        '② 휴일·휴무: ' + holidaySentence(m) + ' 주 1회 이상 유급 주휴일을 부여한다.',
+        '③ 소정근로시간: ' + esc((m.startTime || '--:--') + ' ~ ' + (m.endTime || '--:--')) + ' (1일 실 근로시간 ' + esc(c.dailyHoursText) + '시간)',
+        '④ 휴게시간: 「근로기준법」 제54조에 따라 근무시간 중 ' + esc(breakTxt) + '의 법정 휴게시간을 부여한다(무급).',
+        '⑤ 총 실근로시간: ' + esc(c.totalHoursText) + '시간 (1일 ' + esc(c.dailyHoursText) + '시간 × ' + c.days + '일)'
+      ]);
+      html += clauseHTML(3, '임금 및 지급방법', [
+        '① 월 급여: 금 ' + esc(won(c.monthly)) + ' (' + esc(allowTxt) + ')'
+      ]);
+      html += wageRowsHTML([
+        ['월 급여 (' + esc(allowTxt) + ')', esc(won(c.monthly)), 1],
+        ['제수당', c.allowanceMode === 'included' ? '월 급여에 포함' : '월 급여와 별도 지급'],
+        ['지급일', esc(m.payMonthDay || '매월 10일') + ' (공휴일·주말이면 그 전 영업일)'],
+        ['지급방법', '을이 지정한 위 지급계좌로 이체'],
+        ['공제', '근로소득세·지방소득세 및 4대보험료 등 법정 원천공제']
+      ]);
+      html += '<div class="clause">' +
+        '<p>② 지급일: ' + esc(m.payMonthDay || '매월 10일') + ' (지급일이 공휴일 또는 토·일요일인 경우 그 전 영업일에 지급한다).</p>' +
+        '<p>③ 지급방법: 을이 지정한 위 지급계좌로 이체한다.</p>' +
+        '<p>④ 공제: 「소득세법」 및 「4대보험 관계법령」에 따라 원천공제 대상이 되는 세금 및 보험료를 공제한 후 지급한다.</p></div>';
+      html += clauseHTML(4, '보건증, 위생·안전 및 비밀유지', [
+        '① 을은 근로 개시 전까지 「공중위생관리법」에 따른 건강진단결과서(보건증)를 발급받아 갑에게 제출하고, 그 사본을 매장에 비치하여야 한다.',
+        '② 을은 「식품위생법」 및 갑의 위생·안전 관리 기준을 준수하며, 청결한 복장과 개인 위생 수칙을 지킨다.',
+        '③ 을은 업무 중 알게 된 갑의 영업 정보(매출, 거래처, 레시피, 고객 정보 등)를 계약 기간 중은 물론 계약 종료 후에도 외부에 누설하거나 부당하게 이용하지 않는다.',
+        '④ 을은 매장의 시설과 집기를 선량한 관리자의 주의로 사용하며, 고의 또는 중대한 과실로 훼손한 경우 갑과 협의하여 변상한다.'
+      ]);
+      html += clauseHTML(5, '계약 해지 및 퇴직 정산', [
+        '① 갑 또는 을은 상대방에게 서면 또는 문자메시지로 통지하여 계약을 해지할 수 있다.',
+        '② 계약이 중도 해지되거나 기간이 만료된 경우, 임금은 실제 근로한 시간을 기준으로 제3조에 따라 계산·정산하여 지급한다.',
+        '③ 을이 정당한 사유 없이 근로를 이행하지 않거나 제4조의 위생·비밀유지 의무를 중대하게 위반한 경우, 갑은 계약을 해지할 수 있다.'
+      ]);
+      html += clauseHTML(6, '기타 및 근로계약서 교부', [
+        '① 본 계약서에 정하지 아니한 사항은 「근로기준법」 등 관계 법령에 따른다.',
+        '② 「근로기준법」 제17조에 따라 본 계약서를 2부 작성하여 갑과 을이 서명·날인한 후 각 1부씩 보관한다.'
+      ]);
+    } else {
+      const isTotal = c.freeMode === 'total';
+      const baseSent = isTotal
+        ? ('① 위탁 보수 총액은 ' + won(c.gross) + '(시급 환산 ' + won(c.freeHourly) + ', 주휴수당 및 식대 포함)으로 정하고, 갑은 지급 시 사업소득세 3% 및 지방소득세 0.3%(합계 3.3%) ' + won(c.taxTotal) + '을 원천징수한 후 실지급액 ' + won(c.net) + '을 지급한다.')
+        : ('① 위탁 보수는 시급 ' + won(c.hourly) + '(주휴수당 및 식대 포함)을 기준으로 하여 총 근무시간 ' + c.totalHoursText + '시간(1일 ' + c.dailyHoursText + '시간 × ' + c.days + '일)에 대한 세전 위탁 보수 ' + won(c.gross) + '을 산정하고, 갑은 지급 시 사업소득세 3% 및 지방소득세 0.3%(합계 3.3%) ' + won(c.taxTotal) + '을 원천징수한 후 실지급액 ' + won(c.net) + '을 지급한다.');
+      html += clauseHTML(1, '목적 및 업무 내용', [
+        '① 갑은 을에게 다음 각 호의 업무를 위탁하고, 을은 이를 성실하게 수행한다. 1. 카페 음료 제조 2. 고객 응대 3. 매장 청결 관리 4. 그 밖에 매장 운영을 위한 부대 업무 지원',
+        '② 업무 장소: ' + esc(addrFull)
+      ]);
+      html += clauseHTML(2, '계약 기간 및 업무 시간', [
+        '① 계약 기간: ' + esc(period),
+        '② 실제 근무일: ' + esc(actualDaysText(m, c)) + '. ' + holidaySentence(m),
+        '③ 업무 시간: ' + esc((m.startTime || '--:--') + ' ~ ' + (m.endTime || '--:--')) + ' (휴게시간 ' + esc(breakTxt) + ' 포함, 휴게 제외 1일 실 업무시간 ' + esc(c.dailyHoursText) + '시간). 총 근무시간은 ' + esc(c.totalHoursText) + '시간(1일 ' + esc(c.dailyHoursText) + '시간 × ' + c.days + '일)으로 한다.',
+        '④ 을은 독립된 사업자(프리랜서)로서 업무 수행의 방법과 일정을 스스로 정하되, 매장 운영에 차질이 없도록 갑과 협의한다.'
+      ]);
+      html += clauseHTML(3, '위탁 보수 및 지급', [ baseSent ]);
+      html += wageRowsHTML([
+        [isTotal ? '시급 (총액 기준 환산 · 주휴수당 및 식대 포함)' : '시급 (주휴수당 및 식대 포함)', esc(won(c.freeHourly))],
+        ['총 근무시간 (1일 ' + esc(c.dailyHoursText) + '시간 × ' + c.days + '일)', esc(c.totalHoursText) + '시간'],
+        ['세전 위탁 보수' + (isTotal ? '' : ' (시급 ' + money(c.hourly) + '원 × ' + esc(c.totalHoursText) + '시간)'), esc(won(c.gross)), 1],
+        ['원천징수 (사업소득세 3% + 지방소득세 0.3%)', '- ' + esc(won(c.taxTotal))],
+        ['실지급액', esc(won(c.net)), 1],
+        ['지급일', esc(payDateText(m)) + ' (또는 갑과 을의 상호 합의일)']
+      ]);
+      html += '<div class="clause">' +
+        '<p>② 지급 방법: 을이 지정한 위 입금계좌로 이체한다.</p>' +
+        '<p>③ 갑은 보수 지급 시 사업소득세 3%(' + esc(won(c.tax3)) + ') 및 지방소득세 0.3%(' + esc(won(c.tax03)) + '), 합계 ' + esc(won(c.taxTotal)) + '을 원천징수하고, 을에게 원천징수 영수증을 발급한다.</p></div>';
+      html += clauseHTML(4, '보건증 및 위생·비밀유지', [
+        '① 을은 업무를 시작하기 전까지 「공중위생관리법」에 따른 건강진단결과서(보건증)를 발급받아 갑에게 제출하고, 그 사본을 매장에 비치하여야 한다.',
+        '② 을은 「식품위생법」 및 갑의 위생 관리 기준을 준수하며, 청결한 복장과 개인 위생 수칙을 지킨다.',
+        '③ 을은 업무 중 알게 된 갑의 영업 정보(매출, 거래처, 레시피, 고객 정보 등)를 계약 기간 중은 물론 계약 종료 후에도 외부에 누설하거나 부당하게 이용하지 않는다.',
+        '④ 을은 매장의 시설과 집기를 선량한 관리자의 주의로 사용하며, 고의 또는 중대한 과실로 훼손한 경우 갑과 협의하여 변상한다.'
+      ]);
+      html += clauseHTML(5, '중도 해지 및 정산', [
+        '① 갑 또는 을은 상대방에게 서면 또는 문자메시지로 통지하여 계약을 중도 해지할 수 있다.',
+        '② 계약이 중도 해지되거나 기간이 만료된 경우, 위탁 보수는 실제로 업무를 수행한 시간을 기준으로 제3조에 따라 계산하고, 원천징수 후 정산·지급한다.',
+        '③ 을이 정당한 사유 없이 업무를 수행하지 않거나 제4조의 위생·비밀유지 의무를 중대하게 위반한 경우, 갑은 즉시 계약을 해지할 수 있다.'
+      ]);
+      html += clauseHTML(6, '기타', [
+        '① 이 계약은 「근로기준법」상 근로계약이 아니며, 을은 독립된 사업자로서 사업소득에 관한 세무 의무를 부담한다.',
+        '② 이 계약서에 정하지 않은 사항은 관련 법령 및 갑과 을의 상호 협의에 따른다.',
+        '③ 이 계약서는 2부를 작성하여 갑과 을이 각각 1부씩 보관한다.'
+      ]);
+    }
+    html += signBlockHTML(m);
+    html += '<p class="doc-foot">' + esc(OWNER_BIZ.shop) + ' · ' + esc(t.doc) + '</p>';
+    html += '</div>';
+    return html;
+  }
+
+  /* --- 계산 요약/힌트 --- */
+  function calcBoxHTML(m, c) {
+    let main = '';
+    const sub = [], warn = [];
+    if (m.type === 'monthly') {
+      main = '월 급여 ' + won(c.monthly) + (c.allowanceMode === 'included' ? ' (제수당·식대 포함)' : ' (제수당 별도)');
+      sub.push('1일 실근무 ' + c.dailyHoursText + '시간 (' + (m.startTime || '--:--') + '~' + (m.endTime || '--:--') + ' 중 휴게 ' + breakText(c.breakMin) + ') · 주 ' + c.weeklyDays + '일 근무');
+      sub.push('지급일: ' + esc(m.payMonthDay || '매월 10일'));
+    } else {
+      main = '세전 ' + won(c.gross) + (m.type === 'freelance' ? ' · 실지급 ' + won(c.net) : '');
+      sub.push('1일 실근무 ' + c.dailyHoursText + '시간 (' + (m.startTime || '--:--') + '~' + (m.endTime || '--:--') + ' 중 휴게 ' + breakText(c.breakMin) + ')');
+      sub.push('실 근무일 ' + c.days + '일 (' + (c.daysManual ? '직접 입력' : '자동 계산') + ') · 총 ' + c.totalHoursText + '시간');
+      if (m.type === 'hourly') {
+        if (c.hourlyInclude) {
+          if (c.weeklyHolidayEligible) sub.push('기본시급 ' + won(c.baseHourly) + ' + 주휴수당 ' + won(c.holidayPay) + ' (주휴수당·식대 포함 · 시급 1/1.2 분해)');
+          else sub.push('기본시급 ' + won(c.hourly) + ' · 주 15시간 미만이라 주휴수당은 없어요 (식대 포함)');
+        }
+        sub.push(money(c.hourly) + '원 × ' + c.totalHoursText + '시간 = ' + won(c.gross));
+        const mw = c.minWage;
+        if (c.hourly < mw) warn.push('⚠ ' + c.minWageYear + '년 최저임금(' + money(mw) + '원) 미만이에요. 시급을 다시 확인하세요.');
+        else if (c.hourlyInclude && c.baseHourly < mw) warn.push('⚠ 주휴수당 제외 기본시급(' + money(c.baseHourly) + '원)이 ' + c.minWageYear + '년 최저임금(' + money(mw) + '원) 미만이에요.');
+        else sub.push(c.minWageYear + '년 최저임금(' + money(mw) + '원) 이상 ✓');
+      } else {
+        const fh = c.freeMode === 'total' ? c.freeHourly : c.hourly;
+        sub.push('시급 ' + won(fh) + (c.freeMode === 'total' ? ' (총액 기준 환산)' : '') + ' · 총액 ' + won(c.gross));
+        sub.push('사업소득세 3% ' + won(c.tax3) + ' · 지방소득세 0.3% ' + won(c.tax03) + ' · 합계 ' + won(c.taxTotal) + ' 공제 → 실지급 ' + won(c.net));
+        if (fh && fh < c.minWage) sub.push('참고: 환산 시급이 ' + c.minWageYear + '년 최저임금(' + money(c.minWage) + '원)보다 낮아요');
+      }
+    }
+    const lb = legalBreakMin(c.spanMin);
+    if (c.breakMin < lb) warn.push('⚠ 근무 ' + fmtHours(c.spanMin / 60) + '시간 기준 법정 휴게시간은 ' + lb + '분 이상이에요.');
+    if (m.type !== 'monthly' && !m.startDate) warn.push('⚠ 계약 시작일을 정해 주세요.');
+    return '<div class="cb-main">' + main + '</div>' +
+      sub.map(function (s) { return '<div class="cb-sub">' + s + '</div>'; }).join('') +
+      warn.map(function (w) { return '<div class="cb-warn">' + w + '</div>'; }).join('');
+  }
+
+  /* --- 초안 저장/불러오기/삭제 (cafe_ops_meta key: contract_draft_<id>) --- */
+  function draftTitle(d) {
+    return (d.name || '이름 없음') + ' · ' + (CONTRACT_TYPES[d.type] || CONTRACT_TYPES.hourly).short;
+  }
+  function listContractDrafts() {
+    return Object.keys(state.meta || {}).filter(function (k) { return k.indexOf(CONTRACT_DRAFT_PREFIX) === 0; }).map(function (k) {
+      let d = null;
+      try { d = JSON.parse(state.meta[k]); } catch (e) { d = null; }
+      return d ? { id: k.slice(CONTRACT_DRAFT_PREFIX.length), data: normalizeContractModel(d) } : null;
+    }).filter(Boolean).sort(function (a, b) { return String(b.data.savedAt || '').localeCompare(String(a.data.savedAt || '')); });
+  }
+
+  function draftsBarHTML() {
+    const drafts = listContractDrafts();
+    let h = '<div class="draft-bar no-print"><div class="draft-list">';
+    h += '<button type="button" class="draft-chip" data-cact="preset" title="최예진 님 단기 근로계약 예시 불러오기">📌 최예진 예시</button>';
+    drafts.forEach(function (d) {
+      h += '<span class="draft-chip' + (d.id === contractLoadedId ? ' on' : '') + '">' +
+        '<button type="button" class="dc-main" data-cact="load" data-id="' + esc(d.id) + '">💾 ' + esc(draftTitle(d.data)) + '</button>' +
+        '<button type="button" class="dc-x" data-cact="del-draft" data-id="' + esc(d.id) + '" aria-label="초안 삭제">✕</button></span>';
+    });
+    h += '</div><div class="btn-row">' +
+      '<button type="button" class="btn soft sm" data-cact="new">＋ 새로 작성</button>' +
+      '<button type="button" class="btn primary sm" data-cact="save">💾 초안 저장</button></div></div>';
+    return h;
+  }
+
+  /* --- 입력 폼 --- */
+  function inp(name, value, attrs) {
+    return '<input class="input" id="c_' + name + '" name="c_' + name + '" value="' + esc(value == null ? '' : value) + '" ' + (attrs || '') + ' autocomplete="off">';
+  }
+  function contractFormHTML(m) {
+    const t = m.type;
+    let h = '';
+    h += '<div class="seg seg3 no-print" role="tablist" aria-label="계약서 유형">' +
+      [['hourly', '단기 근로 (시급제)'], ['monthly', '근로 (월급제)'], ['freelance', '프리랜서 (3.3%)']].map(function (x) {
+        return '<button type="button" class="seg-btn' + (t === x[0] ? ' on' : '') + '" role="tab" aria-selected="' + (t === x[0] ? 'true' : 'false') + '" data-cact="type" data-type="' + x[0] + '">' + x[1] + '</button>';
+      }).join('') + '</div>';
+    h += draftsBarHTML();
+    h += '<form id="contractForm" class="no-print" novalidate autocomplete="off">';
+
+    h += '<div class="c-card"><div class="c-sec">👤 ' + (t === 'freelance' ? '수탁자(을)' : '근로자(을)') + ' 정보</div>';
+    h += '<div class="form-row">' +
+      field('성명 *', inp('name', m.name, 'placeholder="이름"')) +
+      field('주민등록번호', inp('rrn', m.rrn, 'placeholder="앞 6자리 또는 010101 - 0000000"')) +
+      '</div>';
+    h += field('연락처', inp('phone', m.phone, 'type="tel" inputmode="tel" placeholder="010-0000-0000"'));
+    h += field('주소', inp('address', m.address, 'placeholder="예: 경기도 광명시 목감로 202 201호"'));
+    h += '<div class="form-row">' +
+      field('은행', inp('bank', m.bank, 'placeholder="예: 카카오뱅크"')) +
+      field('계좌번호', inp('account', m.account, 'inputmode="numeric" placeholder="계좌번호"')) +
+      '</div>';
+    h += field('예금주', inp('holder', m.holder, 'placeholder="예금주 성명"'));
+    h += '</div>';
+
+    h += '<div class="c-card"><div class="c-sec">🕒 근무 조건</div>';
+    h += '<div class="form-row">' +
+      field('계약 시작일 *', inp('start', m.startDate, 'type="date"')) +
+      field('계약 종료일' + (t === 'monthly' ? '' : ' *'), inp('end', m.endDate, 'type="date"')) +
+      '</div>';
+    if (t === 'monthly') h += '<p class="c-hint">종료일을 비우면 ‘기간의 정함이 없는’ 근로계약으로 적혀요.</p>';
+    h += field('근무요일', '<select class="input" name="c_daysmode">' +
+      '<option value="weekday"' + (m.workDaysMode === 'weekday' ? ' selected' : '') + '>평일 (월~금)</option>' +
+      '<option value="daily"' + (m.workDaysMode === 'daily' ? ' selected' : '') + '>매일</option>' +
+      '<option value="custom"' + (m.workDaysMode === 'custom' ? ' selected' : '') + '>직접 입력</option></select>');
+    h += '<div id="cCustomWrap"' + (m.workDaysMode === 'custom' ? '' : ' hidden') + '>' +
+      field('직접입력 근무요일', inp('dayscustom', m.workDaysCustom, 'placeholder="예: 월,화,수,목,금 또는 월~금"')) + '</div>';
+    h += '<label class="c-check"><input type="checkbox" name="c_holidayoff"' + (m.holidayOff ? ' checked' : '') + '>' +
+      '<span>공휴일 휴무<small>법정공휴일(대체공휴일 포함)은 근무일에서 빼고 계산해요.</small></span></label>';
+    h += '<div class="form-row">' +
+      field('출근 시간', inp('starttime', m.startTime, 'type="time"')) +
+      field('퇴근 시간', inp('endtime', m.endTime, 'type="time"')) +
+      '</div>';
+    h += '<div class="form-row">' +
+      field('휴게시간 (분)', inp('break', m.breakMin, 'type="number" inputmode="numeric" min="0" max="600" step="10"')) +
+      field('실 근무일수 (일)', inp('days', m.daysManual ? m.days : '', 'type="number" inputmode="numeric" min="0" max="366" step="1" placeholder="자동 계산"')) +
+      '</div>';
+    h += '<div id="cBreakHint" class="c-hint"></div>';
+    h += '<div id="cDaysHint" class="c-hint"></div>';
+    h += '</div>';
+
+    h += '<div class="c-card"><div class="c-sec">💰 급여</div>';
+    if (t === 'hourly') {
+      h += field('시급 (원) *', inp('hourly', m.hourly, 'type="number" inputmode="numeric" min="0" step="10"'));
+      h += '<label class="c-check"><input type="checkbox" name="c_hourlyinclude"' + (m.hourlyInclude ? ' checked' : '') + '>' +
+        '<span>주휴수당·식대 포함<small>체크하면 기본시급 + 주휴수당으로 자동 분해하고 최저임금과 비교해요.</small></span></label>';
+      h += field('지급일', inp('paydate', m.payDate, 'type="date"'));
+    } else if (t === 'monthly') {
+      h += field('월 급여 (원) *', inp('monthly', m.monthly, 'type="number" inputmode="numeric" min="0" step="10000"'));
+      h += field('제수당 포함 여부', '<select class="input" name="c_allowance">' +
+        '<option value="included"' + (m.allowanceMode === 'included' ? ' selected' : '') + '>포함 (제수당·식대 포함)</option>' +
+        '<option value="separate"' + (m.allowanceMode === 'separate' ? ' selected' : '') + '>별도 (제수당 별도 지급)</option></select>');
+      h += field('지급일', inp('paymonth', m.payMonthDay, 'placeholder="예: 매월 10일"'));
+    } else {
+      h += '<div class="seg" role="tablist" aria-label="보수 입력 방식" style="margin-top:0">' +
+        '<button type="button" class="seg-btn' + (m.freeMode !== 'total' ? ' on' : '') + '" data-cact="freemode" data-mode="hourly">시급으로 계산</button>' +
+        '<button type="button" class="seg-btn' + (m.freeMode === 'total' ? ' on' : '') + '" data-cact="freemode" data-mode="total">총액 직접 입력</button></div>';
+      h += '<div id="cFreeHourlyWrap"' + (m.freeMode === 'total' ? ' hidden' : '') + '>' +
+        field('시급 (원) *', inp('hourly', m.hourly, 'type="number" inputmode="numeric" min="0" step="10"')) +
+        '<label class="c-check"><input type="checkbox" name="c_hourlyinclude"' + (m.hourlyInclude ? ' checked' : '') + '>' +
+        '<span>주휴수당·식대 포함<small>계약서에 ‘주휴수당 및 식대 포함’으로 적혀요.</small></span></label></div>';
+      h += '<div id="cFreeTotalWrap"' + (m.freeMode === 'total' ? '' : ' hidden') + '>' +
+        field('총액 (원) *', inp('freetotal', m.freeTotal, 'type="number" inputmode="numeric" min="0" step="1000"')) + '</div>';
+      h += field('지급일', inp('paydate', m.payDate, 'type="date"'));
+    }
+    h += '<div id="calcBox" class="calc-box"></div>';
+    h += '</div>';
+
+    h += '<div class="c-card"><div class="c-sec">✍️ 작성일</div>' +
+      field('작성일 (서명일)', inp('signdate', m.signDate, 'type="date"')) + '</div>';
+
+    h += '<div class="contract-actions">' +
+      '<button type="button" class="btn primary grow" data-cact="print">🖨️ PDF 저장 / 인쇄 (A4 1장)</button>' +
+      '<button type="button" class="btn soft" data-cact="save">💾 초안 저장</button></div>';
+    h += '</form>';
+
+    h += '<div class="doc-toolbar no-print"><span class="dt-title">📄 미리보기 · A4 1장</span>' +
+      '<button type="button" class="btn primary sm" data-cact="print">🖨️ PDF 저장 / 인쇄</button></div>';
+    h += '<div id="contractPreview" class="doc-frame"></div>';
+    return h;
+  }
+
+  /* --- 동적 부분(자동값·힌트·요약·미리보기) 갱신 --- */
+  function syncContract() {
+    const m = contractModel;
+    if (!m) return;
+    let c = computeContract(m);
+    if (!m.breakManual) {
+      const autoBr = legalBreakMin(c.spanMin);
+      if (m.breakMin !== autoBr) { m.breakMin = autoBr; c = computeContract(m); }
+    }
+    const brInp = document.getElementById('c_break');
+    if (brInp && document.activeElement !== brInp) brInp.value = m.breakMin;
+    const dayInp = document.getElementById('c_days');
+    if (dayInp && !m.daysManual && document.activeElement !== dayInp) dayInp.value = c.days;
+    const cw = document.getElementById('cCustomWrap');
+    if (cw) cw.hidden = m.workDaysMode !== 'custom';
+    const fh = document.getElementById('cFreeHourlyWrap');
+    if (fh) fh.hidden = m.freeMode === 'total';
+    const ft = document.getElementById('cFreeTotalWrap');
+    if (ft) ft.hidden = m.freeMode !== 'total';
+    const bh = document.getElementById('cBreakHint');
+    if (bh) {
+      const lb = legalBreakMin(c.spanMin);
+      if (m.breakManual) bh.innerHTML = '직접 입력한 휴게시간이에요 (근무 ' + fmtHours(c.spanMin / 60) + '시간 기준 법정 휴게시간 ' + lb + '분). <button type="button" class="linkbtn" data-cact="break-auto">↺ 법정 기준으로</button>';
+      else bh.innerHTML = '법정 휴게시간 자동 제안: 근무 4시간 이상 30분 · 8시간 이상 1시간 → <b>' + breakText(c.breakMin) + '</b>으로 넣었어요.';
+    }
+    const dh = document.getElementById('cDaysHint');
+    if (dh) {
+      if (m.workDaysMode === 'custom' && !dayTokens(m.workDaysCustom)) dh.innerHTML = '직접입력 근무요일을 <b>월,화,수</b> 또는 <b>월~금</b> 형식으로 적으면 실 근무일수를 자동 계산해요. (지금은 실 근무일수 칸에 직접 적어 주세요) <button type="button" class="linkbtn" data-cact="days-auto">↺ 자동</button>';
+      else if (m.daysManual) dh.innerHTML = '직접 입력한 근무일수예요 (자동 계산값: <b>' + c.autoDays + '일</b>). <button type="button" class="linkbtn" data-cact="days-auto">↺ 자동값으로</button>';
+      else dh.innerHTML = '근무기간·근무요일·공휴일 휴무 기준 자동 계산 → <b>' + c.autoDays + '일</b>. 직접 고치면 수동 값으로 바뀌어요.';
+    }
+    const cb = document.getElementById('calcBox');
+    if (cb) cb.innerHTML = calcBoxHTML(m, c);
+    const pv = document.getElementById('contractPreview');
+    if (pv) pv.innerHTML = buildContractHTML(m, c);
+  }
+
+  function renderContracts() {
+    const body = document.getElementById('contractBody');
+    if (!body) return;
+    updateOwnerButtons();
+    if (!ownerUnlocked) {
+      body.innerHTML = ownerLockHTML('contract');
+      return;
+    }
+    if (!contractModel) resetContractModel();
+    body.innerHTML = contractFormHTML(contractModel);
+    syncContract();
+  }
+
+  function onContractField(t) {
+    const f = C_FIELD_MAP[String(t.name || '').slice(2)];
+    if (!f || !contractModel) return;
+    const m = contractModel;
+    if (t.type === 'checkbox') m[f] = !!t.checked;
+    else if (NUMBER_FIELDS.indexOf(f) >= 0) m[f] = t.value === '' ? '' : Number(t.value);
+    else m[f] = t.value;
+    if (f === 'days') m.daysManual = t.value !== '';
+    if (f === 'breakMin') m.breakManual = true;
+    if (f === 'endDate' && t.value && !m.payDate) {
+      m.payDate = t.value;
+      const pd = document.getElementById('c_paydate');
+      if (pd) pd.value = t.value;
+    }
+    syncContract();
+  }
+
+  function saveContractDraft() {
+    if (!contractModel) return;
+    if (!String(contractModel.name || '').trim()) { toast('성명을 먼저 적어 주세요'); return; }
+    const id = contractLoadedId || uid();
+    const data = cloneModel(contractModel);
+    data.savedAt = nowISO();
+    contractLoadedId = id;
+    setMeta(CONTRACT_DRAFT_PREFIX + id, JSON.stringify(data));
+    renderContracts();
+    toast('초안을 저장했어요 · ' + draftTitle(data));
+  }
+  function loadContractDraft(id) {
+    const key = CONTRACT_DRAFT_PREFIX + id;
+    if (!Object.prototype.hasOwnProperty.call(state.meta, key)) { toast('초안을 찾을 수 없어요'); return; }
+    try {
+      contractModel = normalizeContractModel(JSON.parse(state.meta[key]));
+      contractLoadedId = id;
+      renderContracts();
+      toast('초안을 불러왔어요 · ' + draftTitle(contractModel));
+    } catch (e) { toast('초안을 불러오지 못했어요'); }
+  }
+  function deleteContractDraft(id) {
+    const key = CONTRACT_DRAFT_PREFIX + id;
+    if (!Object.prototype.hasOwnProperty.call(state.meta, key)) return;
+    if (!confirm('저장한 계약서 초안을 삭제할까요?')) return;
+    delete state.meta[key];
+    persist(T.meta, 'delete', key);
+    if (contractLoadedId === id) contractLoadedId = null;
+    renderContracts();
+    toast('초안을 삭제했어요');
+  }
+  function contractPrintError(m) {
+    if (!String(m.name || '').trim()) return '성명(을)을 먼저 적어 주세요.';
+    if (!m.startDate) return '계약 시작일을 정해 주세요.';
+    if (m.type !== 'monthly' && !m.endDate) return '계약 종료일을 정해 주세요.';
+    const c = computeContract(m);
+    if (m.type === 'hourly' && !(c.hourly > 0)) return '시급을 적어 주세요.';
+    if (m.type === 'monthly' && !(c.monthly > 0)) return '월 급여를 적어 주세요.';
+    if (m.type === 'freelance' && c.freeMode !== 'total' && !(c.hourly > 0)) return '시급을 적어 주세요.';
+    if (m.type === 'freelance' && c.freeMode === 'total' && !(c.gross > 0)) return '총액을 적어 주세요.';
+    if (!(c.days > 0) && !(c.totalHours > 0)) return '근무시간·근무일수를 확인해 주세요.';
+    return '';
+  }
+  function printContract() {
+    const m = contractModel;
+    if (!m) return;
+    const err = contractPrintError(m);
+    if (err) { toast(err); return; }
+    syncContract();
+    const t = CONTRACT_TYPES[m.type] || CONTRACT_TYPES.hourly;
+    const ym = String(m.startDate || m.signDate || todayStr()).slice(0, 7);
+    const prevTitle = document.title;
+    document.title = '커피사피엔스_가산점_' + t.file + '_' + String(m.name || '').trim() + '_' + ym;
+    let done = false;
+    const restore = function () {
+      if (done) return;
+      done = true;
+      document.title = prevTitle;
+      window.removeEventListener('afterprint', restore);
+    };
+    window.addEventListener('afterprint', restore);
+    try { window.print(); } finally { setTimeout(restore, 800); }
+  }
+
   /* ================= 사장님 2차 잠금 ================= */
   function updateOwnerButtons() {
     const label = ownerUnlocked ? '🔓 사장님 잠금 해제' : '🔒 사장님 잠금';
@@ -1244,6 +2033,7 @@
       if (inp) inp.value = '';
       toast('사장님 잠금 해제');
       if (ctx === 'tasks') taskScope = 'owner';
+      if (ctx === 'contract' && !contractModel) resetContractModel();
       renderAll();
       updateOwnerButtons();
       return;
@@ -1274,6 +2064,8 @@
       renderTasks();
     } else if (activeTab === 'creds') {
       renderCreds();
+    } else if (activeTab === 'contract') {
+      renderContracts();
     } else {
       taskScope = 'owner';
       switchTab('tasks');
@@ -1287,6 +2079,7 @@
     renderTasks();
     renderInfo();
     renderCreds();
+    renderContracts();
   }
 
   /* ================= 바텀시트 ================= */
@@ -1501,6 +2294,7 @@
     /* 1차 잠금(앱 잠그기/새로고침)되면 사장님 2차 잠금도 다시 걸린다 */
     ownerUnlocked = false;
     taskScope = 'staff';
+    resetContractModel();
     closeSheet();
     pinBuf = ''; pinBusy = false; updateDots(); setPinMsg('');
     document.getElementById('lockScreen').hidden = false;
@@ -1534,6 +2328,7 @@
     /* 탭에 들어올 때마다 잠금 상태를 다시 확인해 그린다 */
     if (tab === 'tasks') renderTasks();
     if (tab === 'creds') renderCreds();
+    if (tab === 'contract') renderContracts();
     window.scrollTo(0, 0);
   }
 
@@ -1662,8 +2457,37 @@
       }
     });
 
-    /* 사장님 2차 잠금: 업무·아이디 비번 영역의 비밀번호 폼과 '사장님 잠금' 버튼 */
-    ['taskBody', 'credBody'].forEach(function (id) {
+    /* 계약서 탭 (사장님 잠금 해제 상태에서만 동작) */
+    document.getElementById('panel-contract').addEventListener('click', function (e) {
+      const el = e.target.closest('[data-cact]');
+      if (!el || !ownerUnlocked) return;
+      const act = el.dataset.cact;
+      if (act === 'type') { contractModel.type = el.dataset.type; renderContracts(); return; }
+      if (act === 'preset') { contractModel = normalizeContractModel(cloneModel(YEJIN_PRESET)); contractLoadedId = null; renderContracts(); toast('최예진 님 예시를 불러왔어요'); return; }
+      if (act === 'new') { contractModel = blankContractModel(); contractLoadedId = null; renderContracts(); toast('새 계약서를 시작해요'); return; }
+      if (act === 'load') { loadContractDraft(el.dataset.id); return; }
+      if (act === 'del-draft') { deleteContractDraft(el.dataset.id); return; }
+      if (act === 'save') { saveContractDraft(); return; }
+      if (act === 'print') { printContract(); return; }
+      if (act === 'days-auto') { contractModel.daysManual = false; contractModel.days = ''; syncContract(); return; }
+      if (act === 'break-auto') { contractModel.breakManual = false; syncContract(); return; }
+      if (act === 'freemode') { contractModel.freeMode = el.dataset.mode === 'total' ? 'total' : 'hourly'; renderContracts(); return; }
+    });
+    ['input', 'change'].forEach(function (evName) {
+      document.getElementById('panel-contract').addEventListener(evName, function (e) {
+        const t = e.target;
+        if (!t || !t.name || String(t.name).indexOf('c_') !== 0) return;
+        if (!ownerUnlocked) return;
+        onContractField(t);
+      });
+    });
+    document.getElementById('panel-contract').addEventListener('focusout', function (e) {
+      const t = e.target;
+      if (t && t.name && String(t.name).indexOf('c_') === 0) setTimeout(syncContract, 0);
+    });
+
+    /* 사장님 2차 잠금: 업무·아이디 비번·계약서 영역의 비밀번호 폼과 '사장님 잠금' 버튼 */
+    ['taskBody', 'credBody', 'contractBody'].forEach(function (id) {
       const wrap = document.getElementById(id);
       if (!wrap) return;
       wrap.addEventListener('submit', function (e) {
@@ -1718,6 +2542,7 @@
 
     ownerUnlocked = false;
     taskScope = 'staff';
+    resetContractModel();
     if (sessionStorage.getItem(SS_UNLOCKED) === '1') {
       document.getElementById('lockScreen').hidden = true;
     } else {
