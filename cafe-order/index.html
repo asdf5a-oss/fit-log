@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>커피사피엔스 가산 한라원앤원점 · 회의실 배달 주문</title>
+<meta name="description" content="한라원앤원타워 · KM타워 · 에이스 가산타워 회의실·사무실로 커피를 배달 주문하세요. 12,000원 이상 주문 시 회의실·사무실 안까지 직접 배달.">
+<meta name="application-name" content="사피엔스 회의실 배달 주문">
+<meta name="theme-color" content="#1A287B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="사피엔스 배달주문">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap" id="app">
+
+  <header class="app-head">
+    <div class="brand">
+      <img class="brand-mark" src="sapi-mark.png" alt="">
+      <div class="brand-txt">
+        <small>COFFEE SAPIENS · 가산 한라원앤원점</small>
+        <h1>회의실·사무실 배달 주문</h1>
+      </div>
+    </div>
+    <div class="head-right">
+      <button type="button" class="cart-pill" id="btnCart" aria-label="장바구니 보기">🛒 <span class="cnt" id="cartCount">0</span></button>
+    </div>
+  </header>
+
+  <ol class="flow-steps" id="flowSteps" aria-label="주문 단계">
+    <li data-step="menu" class="active"><span>1</span>메뉴 담기</li>
+    <li data-step="checkout"><span>2</span>배달 정보</li>
+    <li data-step="track"><span>3</span>주문 확인</li>
+  </ol>
+
+  <!-- ================= 히어로 (메뉴 단계) ================= -->
+  <section class="hero" id="hero">
+    <div class="hero-main">
+      <img class="hero-logo" src="logo-white.png" alt="COFFEE SAPIENS">
+      <p class="hero-store">가산 한라원앤원점 · 회의실/사무실 배달 주문</p>
+      <p class="hero-title">회의실 커피,<br>자리까지 직접 가져다 드려요</p>
+      <div class="hero-pills">
+        <span class="pill pill-white">🏢 한라원앤원타워 · KM타워 · 에이스 가산타워</span>
+        <span class="pill pill-cyan">🚚 회의실·사무실 안까지 직접 배달</span>
+        <span class="pill pill-ghost">최소 주문 12,000원</span>
+      </div>
+    </div>
+    <img class="hero-sapi" src="sapi-cutout.png" alt="">
+  </section>
+
+  <!-- ================= STEP 1: 메뉴 ================= -->
+  <section id="viewMenu" class="view" aria-label="메뉴 선택">
+    <div class="sec-head">
+      <h2>메뉴</h2>
+      <p class="sec-sub">메뉴를 누르면 HOT/ICE · 사이즈 · 옵션을 고를 수 있어요</p>
+    </div>
+    <div id="menuList" class="menu-list"></div>
+    <div class="guide-card">
+      <b>💡 회의실 배달 안내</b>
+      <p>한라원앤원타워와 바로 옆 건물(KM타워 · 에이스 가산타워 등)까지 <b>12,000원 이상 주문 시 회의실·사무실 안까지 직접 배달</b>해 드려요.<br>아메리카노 6잔(12,000원) · 카페라떼 4잔(13,200원)부터 배달 가능!</p>
+    </div>
+    <p class="foot-link">매장 직원용 주문 접수 → <a href="admin.html">주문 접수 화면</a></p>
+  </section>
+
+  <!-- ================= STEP 2: 장바구니 · 배달 정보 ================= -->
+  <section id="viewCheckout" class="view" hidden aria-label="배달 정보 입력">
+    <button type="button" class="back-btn" id="btnBackMenu">← 메뉴 더 담기</button>
+
+    <div class="sec-head">
+      <h2>장바구니</h2>
+      <p class="sec-sub" id="cartSummaryLine"></p>
+    </div>
+    <div id="cartList" class="cart-list"></div>
+    <div id="minOrderBox" class="min-box"></div>
+
+    <div class="sec-head" style="margin-top:18px"><h2>배달 정보</h2></div>
+    <div class="notice-line">
+      🏢 <b>한라원앤원타워 · KM타워 · 에이스 가산타워</b>와 바로 옆 건물까지 배달해 드려요.<br>
+      <b>12,000원 이상 주문 시 회의실·사무실 안까지 직접 배달</b>합니다.
+    </div>
+    <div class="card form-card">
+      <div class="field" id="fieldBuilding">
+        <label>건물 <span class="req">*</span></label>
+        <div class="seg cols-2" id="buildingSeg" role="radiogroup" aria-label="배달 건물 선택">
+          <button type="button" data-building="한라원앤원타워" class="active">한라원앤원타워</button>
+          <button type="button" data-building="KM타워">KM타워</button>
+          <button type="button" data-building="에이스 가산타워">에이스 가산타워</button>
+          <button type="button" data-building="__other">직접 입력 (옆 건물)</button>
+        </div>
+        <input type="text" id="fBuildingOther" placeholder="건물명을 입력해 주세요 (예: 우림라이온스밸리)" hidden autocomplete="off">
+        <p class="err-msg" id="errBuilding" hidden></p>
+      </div>
+      <div class="field-row">
+        <div class="field" id="fieldFloor">
+          <label for="fFloor">층 <span class="req">*</span></label>
+          <input type="text" id="fFloor" placeholder="예: 12층" autocomplete="off" required>
+          <p class="err-msg" id="errFloor" hidden></p>
+        </div>
+        <div class="field" id="fieldRoom">
+          <label for="fRoom">호실 · 회의실명 <span class="req">*</span></label>
+          <input type="text" id="fRoom" placeholder="예: 1203호 / 대회의실" autocomplete="off" required>
+          <p class="err-msg" id="errRoom" hidden></p>
+        </div>
+      </div>
+      <div class="field" id="fieldName">
+        <label for="fName">주문자 이름 (또는 회사·팀명) <span class="req">*</span></label>
+        <input type="text" id="fName" placeholder="예: 홍길동 / 한라원앤원 12층 개발팀" autocomplete="name" required>
+        <p class="err-msg" id="errName" hidden></p>
+      </div>
+      <div class="field" id="fieldPhone">
+        <label for="fPhone">연락처 <span class="req">*</span></label>
+        <input type="tel" id="fPhone" placeholder="예: 010-1234-5678" inputmode="tel" autocomplete="tel" required>
+        <p class="err-msg" id="errPhone" hidden></p>
+      </div>
+      <div class="field" id="fieldRequest">
+        <label for="fRequest">요청사항 <span class="opt">(선택)</span></label>
+        <textarea id="fRequest" rows="2" placeholder="예: 문 앞에서 노크해 주세요, 일회용 캐리어 챙겨주세요"></textarea>
+      </div>
+    </div>
+
+    <div class="sec-head" style="margin-top:18px"><h2>결제 방법</h2></div>
+    <div class="pay-list" id="payList">
+      <label class="radio-card">
+        <input type="radio" name="pay" value="card_on_delivery" checked>
+        <span><b>현장 카드결제</b><small>배달 시 휴대용 카드 단말기로 결제해 드려요.</small></span>
+      </label>
+      <label class="radio-card">
+        <input type="radio" name="pay" value="transfer">
+        <span><b>계좌이체</b><small>주문 후 아래 계좌로 바로 이체해 주세요.</small></span>
+      </label>
+    </div>
+    <div class="acct-box" id="acctBox" hidden>
+      <div class="acct-top"><span>카카오뱅크</span><span>예금주 권도진(커피사피엔스 가산 한라원앤원점)</span></div>
+      <div class="acct-num" id="acctNum">3333-39-3155284</div>
+      <button type="button" class="btn cyan" id="btnCopyAcct">📋 계좌번호 복사</button>
+      <p class="acct-note">주문 금액 <b id="acctAmount">0원</b> · 입금 확인 후 제조를 시작해요.</p>
+    </div>
+  </section>
+
+  <!-- ================= STEP 3: 주문 완료 · 실시간 상태 ================= -->
+  <section id="viewTrack" class="view" hidden aria-label="주문 상태"></section>
+
+</div><!-- /.wrap -->
+
+<!-- 하단 고정 바: 메뉴 단계 -->
+<div class="bottom-bar" id="menuBar" hidden>
+  <div class="bottom-inner">
+    <div class="bar-info">
+      <b id="menuBarTotal">0원</b>
+      <span id="menuBarHint">최소 주문 12,000원</span>
+    </div>
+    <button type="button" class="btn" id="btnGoCheckout">주문서 작성 →</button>
+  </div>
+</div>
+
+<!-- 하단 고정 바: 주문서 단계 -->
+<div class="bottom-bar" id="checkoutBar" hidden>
+  <div class="bottom-inner">
+    <div class="bar-info">
+      <b id="checkoutBarTotal">0원</b>
+      <span id="checkoutBarHint"></span>
+    </div>
+    <button type="button" class="btn" id="btnSubmit">주문하기</button>
+  </div>
+</div>
+
+<div id="sheetWrap"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<noscript>
+  <div class="wrap"><div class="card">주문하시려면 브라우저에서 JavaScript를 켜 주세요.</div></div>
+</noscript>
+
+<script src="config.js"></script>
+<script src="store.js"></script>
+<script src="order.js"></script>
+</body>
+</html>

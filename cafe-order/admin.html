@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>매장 주문 접수 · 커피사피엔스 가산 한라원앤원점</title>
+<meta name="description" content="커피사피엔스 가산 한라원앤원점 회의실 배달 주문 — 매장 주문 접수 화면">
+<meta name="application-name" content="사피엔스 매장 주문 접수">
+<meta name="theme-color" content="#1A287B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="사피엔스 주문 접수">
+<meta name="robots" content="noindex">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ================= PIN 잠금 ================= -->
+<div class="lock" id="adminLock">
+  <div class="lock-inner">
+    <img class="lock-logo" src="logo-white.png" alt="COFFEE SAPIENS">
+    <p class="lock-store">가산 한라원앤원점 · 매장 주문 접수</p>
+    <img class="lock-sapi" src="sapi-cutout.png" alt="">
+    <h2 class="lock-title">사장님 PIN 4자리</h2>
+    <div class="pin-dots" id="pinDots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="pin-msg" id="pinMsg" aria-live="polite"></div>
+    <div class="keypad" id="keypad">
+      <button type="button" data-key="1">1</button>
+      <button type="button" data-key="2">2</button>
+      <button type="button" data-key="3">3</button>
+      <button type="button" data-key="4">4</button>
+      <button type="button" data-key="5">5</button>
+      <button type="button" data-key="6">6</button>
+      <button type="button" data-key="7">7</button>
+      <button type="button" data-key="8">8</button>
+      <button type="button" data-key="9">9</button>
+      <button type="button" class="empty" tabindex="-1" aria-hidden="true"></button>
+      <button type="button" data-key="0">0</button>
+      <button type="button" data-key="del" class="key-del" aria-label="지우기">⌫</button>
+    </div>
+    <p class="lock-foot">손님용 주문 화면 → <a href="index.html">주문 화면 열기</a></p>
+  </div>
+</div>
+
+<!-- ================= 매장 화면 ================= -->
+<div id="adminApp" hidden>
+  <div class="wrap admin-wrap">
+    <header class="app-head">
+      <div class="brand">
+        <img class="brand-mark" src="sapi-mark.png" alt="">
+        <div class="brand-txt">
+          <small>COFFEE SAPIENS · 가산점</small>
+          <h1>매장 주문 접수</h1>
+        </div>
+      </div>
+      <div class="head-right">
+        <button type="button" class="icon-btn" id="btnSound" aria-label="알림음 켜기/끄기" title="알림음"><span id="soundLabel">🔔</span></button>
+        <button type="button" class="sync-pill" id="btnSettings" aria-label="동기화 설정"><i class="dot"></i><span id="syncText">로컬</span></button>
+        <button type="button" class="icon-btn" id="btnLock" aria-label="잠금" title="잠금">🔒</button>
+      </div>
+    </header>
+
+    <nav class="seg-tabs" aria-label="매장 화면 구분">
+      <button type="button" data-tab="orders" class="active">📋 주문 접수 <span class="cnt" id="pendingCount"></span></button>
+      <button type="button" data-tab="menu">🍹 메뉴·가격 관리</button>
+    </nav>
+
+    <section id="tabOrders">
+      <div class="admin-summary" id="adminSummary"></div>
+      <div class="chips" id="orderFilters" role="tablist" aria-label="주문 상태 필터"></div>
+      <div class="notice-mini">🏢 한라원앤원타워 · KM타워 · 에이스 가산타워 등 바로 옆 건물까지 · <b>12,000원 이상 주문 시 회의실·사무실 안까지 직접 배달</b></div>
+      <div id="orderList"></div>
+    </section>
+
+    <section id="tabMenu" hidden>
+      <div class="notice-mini">가격·품절을 바꾸면 손님 주문 화면에 바로 반영돼요.<br>1L 가격을 0으로 두면 대용량 옵션이 사라지고, 샷 추가는 1샷당 500원으로 계산돼요.</div>
+      <div id="menuAdminList"></div>
+      <button type="button" class="btn ghost block" id="btnAddMenu">+ 새 메뉴 추가</button>
+    </section>
+
+    <p class="admin-foot">손님용 주문 화면 → <a href="index.html">주문 화면 열기</a></p>
+  </div>
+</div>
+
+<div id="sheetWrap"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="config.js"></script>
+<script src="store.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
