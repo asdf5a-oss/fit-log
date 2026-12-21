@@ -14,7 +14,7 @@
   const LEGACY_PIN = '1219';
   const PIN_VER = '2';
   /* 대표자 전용 2차 잠금 비밀번호 해시 (sha256('cafeops:v1:' + 비밀번호)) — 소스에 원문을 두지 않는다 */
-  const OWNER_HASH = '9cf38b8269fc0edf9bb04fbcf773a1f4a9d7252cc0b811411b0df27e4e54730b';
+  const OWNER_HASH = 'bb7d506b35f38d1f667d606be719a1df7678c0e0ae916feca9192b12717e1025';
 
   const T = {
     shopping: 'cafe_ops_shopping',
