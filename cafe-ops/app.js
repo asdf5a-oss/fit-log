@@ -111,14 +111,21 @@
       ['주간', '배수구·정수 필터 청소', '']
     ];
   }
+  const INFO_VER = '2';
+
   function seedInfo() {
     return [
       ['상호', '커피사피엔스 가산 한라원앤원점', ''],
-      ['대표자', '권도진', ''],
-      ['사업자등록번호', '245-32-02029', '일반과세자 · 개업일 2026-12-19'],
-      ['영업신고증', '제 2024-0118161 호', '휴게음식점 · 전용 47.30㎡'],
-      ['매장 주소', '서울특별시 금천구 가산디지털2로 101, 1층 119호', ''],
-      ['임대 조건', '보증금 3,000만 원 / 월세 260만 원(VAT 별도) / 관리비 15만 원', '2026-12-19 ~ 2028-12-18'],
+      ['대표자', '권도진', '생년월일 1983-04-21 · 010-4628-0328'],
+      ['사업자등록번호', '245-32-02029', '일반과세자 · 개업일 2026-12-19 · 발급일 2026-12-17'],
+      ['사업장 소재지', '서울특별시 금천구 가산디지털2로 101, 한라원앤원타워 1층 119호 (가산동)', '전용 47.3㎡'],
+      ['사업자 계좌', '카카오뱅크 3333-39-3155284', '예금주 권도진(커피사피엔스 가산 한라원앤원점) · 개설일 2026-12-21'],
+      ['영업신고증', '제 2024-0118161 호', '휴게음식점 · 전용 47.30㎡ · 수리일 2026-12-16'],
+      ['식품위생교육 수료증', '제 2026-00200-113432 호', '수료일 2026-12-08 · 한국외식업중앙회 경기교육원'],
+      ['임대인', '조미옥', '010-8872-1608'],
+      ['임대인 계좌 (보증금·월세)', '국민은행 821301-00-104762', '예금주 조미옥'],
+      ['임대 조건', '보증금 3,000만 원(기존 임차인 승계) / 월세 260만 원(VAT 별도) / 관리비 15만 원', '2026-12-19 ~ 2028-12-18 · 월세 매월 말일 후불'],
+      ['중개사', 'STX공인중개사사무소 (강계숙)', '02-6124-4000'],
       ['본사 (커피사피엔스)', '1660-4813', 'cffsapiens@gmail.com · 전화 대신 문의/메일 권장'],
       ['포스 (주)푸드디스커버리', '02-413-3700', ''],
       ['금천세무서 민원봉사실', '02-850-4221', '시흥대로 315 3층']
@@ -158,6 +165,45 @@
       shopping: [], tasks: tasks, info: info, creds: creds,
       meta: { pin_hash: await hashPin(DEFAULT_PIN), created_at: ts }
     };
+  }
+
+  /* 저장돼 있던 이전 매장 정보를 공식 서류 기준 최종값으로 한 번 맞춘다 (v1 → v2) */
+  const INFO_LABEL_OLD = { '매장 주소': '사업장 소재지' };
+  function migrateInfo() {
+    if (state.meta.info_ver === INFO_VER) return;
+    const ts = nowISO();
+    const seed = seedInfo();
+    const findRow = function (label) {
+      const direct = state.info.find(function (x) { return x.label === label; });
+      if (direct) return direct;
+      const oldLabel = Object.keys(INFO_LABEL_OLD).find(function (k) { return INFO_LABEL_OLD[k] === label; });
+      return oldLabel ? state.info.find(function (x) { return x.label === oldLabel; }) : null;
+    };
+    const seedIds = {};
+    seed.forEach(function (r, idx) {
+      const sort = (idx + 1) * 10;
+      let row = findRow(r[0]);
+      if (!row) {
+        row = { id: uid(), label: r[0], value: r[1], memo: r[2], sort: sort, created_at: ts, updated_at: ts };
+        state.info.push(row);
+        seedIds[row.id] = true;
+        persist(T.info, 'upsert', row);
+        return;
+      }
+      seedIds[row.id] = true;
+      if (row.label !== r[0] || row.value !== r[1] || row.memo !== r[2] || Number(row.sort) !== sort) {
+        Object.assign(row, { label: r[0], value: r[1], memo: r[2], sort: sort, updated_at: ts });
+        persist(T.info, 'upsert', row);
+      }
+    });
+    let extraSort = seed.length * 10;
+    state.info.filter(function (x) { return !seedIds[x.id]; })
+      .sort(function (a, b) { return (Number(a.sort) || 0) - (Number(b.sort) || 0); })
+      .forEach(function (x) {
+        extraSort += 10;
+        if (Number(x.sort) !== extraSort) { x.sort = extraSort; x.updated_at = ts; persist(T.info, 'upsert', x); }
+      });
+    setMeta('info_ver', INFO_VER);
   }
 
   function normalizeState(s) {
@@ -366,6 +412,7 @@
     });
     if (!next.meta.pin_hash && localPin) next.meta.pin_hash = localPin;
     state = normalizeState(next);
+    migrateInfo();
     saveLocal();
     /* 서버에 PIN 해시가 없으면 이 기기의 것을 올린다 */
     if (!s.metaRows.some(function (r) { return r.key === 'pin_hash'; }) && state.meta.pin_hash) {
@@ -1397,6 +1444,7 @@
       state.meta.pin_hash = await hashPin(DEFAULT_PIN);
       saveLocal();
     }
+    migrateInfo();
 
     if (sessionStorage.getItem(SS_UNLOCKED) === '1') {
       document.getElementById('lockScreen').hidden = true;
