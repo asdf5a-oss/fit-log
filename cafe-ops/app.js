@@ -9,7 +9,10 @@
   const LS_SB_KEY = 'cafeops_sb_key';
   const LS_SB_OFF = 'cafeops_sb_off';
   const SS_UNLOCKED = 'cafeops_unlocked';
-  const DEFAULT_PIN = '1219';
+  const DEFAULT_PIN = '0328';
+  /* 2026-12-21 PIN 기본값 1219 → 0328 일회성 마이그레이션용 */
+  const LEGACY_PIN = '1219';
+  const PIN_VER = '2';
 
   const T = {
     shopping: 'cafe_ops_shopping',
@@ -84,6 +87,16 @@
       h2 = Math.imul(h2 ^ s.charCodeAt(i), 0x85ebca6b) >>> 0;
     }
     return 'fb' + h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+  }
+
+  let pinHashCache = null;
+  function pinHashes() {
+    if (!pinHashCache) {
+      pinHashCache = Promise.all([hashPin(LEGACY_PIN), hashPin(DEFAULT_PIN)]).then(function (v) {
+        return { legacy: v[0], current: v[1] };
+      });
+    }
+    return pinHashCache;
   }
 
   /* ================= 초기 데이터 ================= */
@@ -204,6 +217,29 @@
         if (Number(x.sort) !== extraSort) { x.sort = extraSort; x.updated_at = ts; persist(T.info, 'upsert', x); }
       });
     setMeta('info_ver', INFO_VER);
+  }
+
+  /* 기본 PIN 1219 → 0328 일회성 마이그레이션 (로컬용)
+     - 구버전 meta(pin_ver 없음)이면서 pin_hash가 비어 있거나 1219 해시일 때만 0328로 바꾼다.
+     - 사용자가 직접 다른 번호로 바꾼 해시는 그대로 둔다. */
+  async function migratePin() {
+    if (state.meta.pin_ver === PIN_VER) return false;
+    const h = await pinHashes();
+    let changed = false;
+    const cur = state.meta.pin_hash;
+    if (!cur || cur === h.legacy) {
+      if (cur !== h.current) {
+        state.meta.pin_hash = h.current;
+        changed = true;
+      }
+    }
+    state.meta.pin_ver = PIN_VER;
+    saveLocal();
+    if (changed) {
+      persist(T.meta, 'upsert', { key: 'pin_hash', value: h.current, updated_at: nowISO() });
+    }
+    persist(T.meta, 'upsert', { key: 'pin_ver', value: PIN_VER, updated_at: nowISO() });
+    return changed;
   }
 
   function normalizeState(s) {
@@ -411,14 +447,31 @@
       else arr.push(Object.assign({}, op.row));
     });
     if (!next.meta.pin_hash && localPin) next.meta.pin_hash = localPin;
+    /* 서버 meta가 구버전(pin_ver 없음)이고 PIN이 1219이거나 비어 있으면 0328로 자동 전환 */
+    let pinMigrated = false;
+    if (next.meta.pin_ver !== PIN_VER) {
+      const ph = await pinHashes();
+      if (!next.meta.pin_hash || next.meta.pin_hash === ph.legacy) {
+        /* 이 기기에서 사용자가 직접 바꾼 PIN이 있으면 그 값을 살린다 */
+        const keepLocal = localPin && localPin !== ph.legacy;
+        const want = keepLocal ? localPin : ph.current;
+        if (next.meta.pin_hash !== want) pinMigrated = true;
+        next.meta.pin_hash = want;
+      }
+      next.meta.pin_ver = PIN_VER;
+      pinMigrated = true;
+    }
     state = normalizeState(next);
     migrateInfo();
     saveLocal();
-    /* 서버에 PIN 해시가 없으면 이 기기의 것을 올린다 */
-    if (!s.metaRows.some(function (r) { return r.key === 'pin_hash'; }) && state.meta.pin_hash) {
+    /* 서버에 PIN 해시가 없거나 구버전 PIN을 0328로 바꿨으면 올린다 */
+    if ((pinMigrated || !s.metaRows.some(function (r) { return r.key === 'pin_hash'; })) && state.meta.pin_hash) {
       enqueue({ table: T.meta, type: 'upsert', pk: 'key', row: { key: 'pin_hash', value: state.meta.pin_hash, updated_at: nowISO() } });
-      scheduleFlush();
     }
+    if (pinMigrated) {
+      enqueue({ table: T.meta, type: 'upsert', pk: 'key', row: { key: 'pin_ver', value: PIN_VER, updated_at: nowISO() } });
+    }
+    if (pinMigrated) scheduleFlush();
     renderAll();
   }
 
@@ -1444,6 +1497,7 @@
       state.meta.pin_hash = await hashPin(DEFAULT_PIN);
       saveLocal();
     }
+    await migratePin();
     migrateInfo();
 
     if (sessionStorage.getItem(SS_UNLOCKED) === '1') {
