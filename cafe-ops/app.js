@@ -13,7 +13,7 @@
   /* 2026-12-21 PIN 기본값 1219 → 0328 일회성 마이그레이션용 */
   const LEGACY_PIN = '1219';
   const PIN_VER = '2';
-  /* 사장님 전용 2차 잠금 비밀번호 해시 (sha256('cafeops:v1:' + 비밀번호)) — 소스에 원문을 두지 않는다 */
+  /* 대표자 전용 2차 잠금 비밀번호 해시 (sha256('cafeops:v1:' + 비밀번호)) — 소스에 원문을 두지 않는다 */
   const OWNER_HASH = '9cf38b8269fc0edf9bb04fbcf773a1f4a9d7252cc0b811411b0df27e4e54730b';
 
   const T = {
@@ -36,10 +36,10 @@
   const revealed = new Set();
   let pinBuf = '';
   let pinBusy = false;
-  /* 사장님 2차 잠금 해제 상태 — 메모리에만 유지(localStorage/sessionStorage 저장 안 함).
+  /* 대표자 2차 잠금 해제 상태 — 메모리에만 유지(localStorage/sessionStorage 저장 안 함).
      새로고침하거나 1차 잠금(lock)되면 다시 잠긴다. */
   let ownerUnlocked = false;
-  /* 매장 업무 구분 탭: 'staff'(직원 업무, 기본) | 'owner'(사장님 업무) */
+  /* 매장 업무 구분 탭: 'staff'(직원 업무, 기본) | 'owner'(대표자 업무) */
   let taskScope = 'staff';
   /* 계약서 작업 모델(메모리) · 불러온 초안 id */
   let contractModel = null;
@@ -110,7 +110,7 @@
   }
 
   /* ================= 초기 데이터 ================= */
-  /* 매장 업무 scope: 기존 개업 후속 할 일(setup)은 사장님 업무(owner), 일상 업무(daily)는 직원 업무(staff) */
+  /* 매장 업무 scope: 기존 개업 후속 할 일(setup)은 대표자 업무(owner), 일상 업무(daily)는 직원 업무(staff) */
   function normalizeTaskScope(x) {
     if (x.scope === 'owner' || x.scope === 'staff') return x.scope;
     return x.section === 'setup' ? 'owner' : 'staff';
@@ -165,9 +165,9 @@
       ['세무·행정', '홈택스', '권도진 님 명의 · 간편인증'],
       ['발주·식자재', 'CJ프레시웨이 온리원푸드넷', '거래 계정'],
       ['발주·식자재', '식봄 판매자', 'foodspring.co.kr/seller/1517'],
-      ['배달앱', '배달의민족', '사장님 계정'],
-      ['배달앱', '쿠팡이츠', '사장님 계정'],
-      ['배달앱', '요기요', '사장님 계정']
+      ['배달앱', '배달의민족', '대표자 계정'],
+      ['배달앱', '쿠팡이츠', '대표자 계정'],
+      ['배달앱', '요기요', '대표자 계정']
     ];
   }
 
@@ -836,14 +836,14 @@
     return ((Number(a.sort) || 0) - (Number(b.sort) || 0)) || String(a.created_at || '').localeCompare(String(b.created_at || ''));
   }
 
-  /* 사장님 2차 잠금 입력 화면 (🔑 아이디·비번 탭, 📋 사장님 업무 공통) */
+  /* 대표자 2차 잠금 입력 화면 (🔑 아이디·비번 탭, 📋 대표자 업무 공통) */
   function ownerLockHTML(ctx) {
     return '<div class="owner-lock">' +
       '<div class="owner-lock-ico" aria-hidden="true">🔐</div>' +
-      '<div class="owner-lock-t">사장님 전용</div>' +
-      '<div class="owner-lock-s">사장님 비밀번호를 입력하면 열려요.</div>' +
+      '<div class="owner-lock-t">대표자 전용</div>' +
+      '<div class="owner-lock-s">대표자 비밀번호를 입력하면 열려요.</div>' +
       '<form class="owner-form" data-owner-form="' + esc(ctx) + '" novalidate>' +
-        '<input class="input owner-input" type="password" name="ownerPw" placeholder="사장님 비밀번호" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="사장님 비밀번호">' +
+        '<input class="input owner-input" type="password" name="ownerPw" placeholder="대표자 비밀번호" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="대표자 비밀번호">' +
         '<div class="form-err" data-owner-err></div>' +
         '<button type="submit" class="btn primary grow">🔓 잠금 해제</button>' +
       '</form>' +
@@ -853,7 +853,7 @@
   function taskScopeTabsHTML() {
     return '<div class="seg" role="tablist" aria-label="업무 구분">' +
       '<button type="button" class="seg-btn' + (taskScope === 'staff' ? ' on' : '') + '" role="tab" aria-selected="' + (taskScope === 'staff' ? 'true' : 'false') + '" data-act="task-scope" data-scope="staff">👥 직원 업무</button>' +
-      '<button type="button" class="seg-btn' + (taskScope === 'owner' ? ' on' : '') + '" role="tab" aria-selected="' + (taskScope === 'owner' ? 'true' : 'false') + '" data-act="task-scope" data-scope="owner">' + (ownerUnlocked ? '🔓' : '🔒') + ' 사장님 업무</button>' +
+      '<button type="button" class="seg-btn' + (taskScope === 'owner' ? ' on' : '') + '" role="tab" aria-selected="' + (taskScope === 'owner' ? 'true' : 'false') + '" data-act="task-scope" data-scope="owner">' + (ownerUnlocked ? '🔓' : '🔒') + ' 대표자 업무</button>' +
     '</div>';
   }
 
@@ -899,12 +899,12 @@
     }
 
     if (taskScope === 'owner') {
-      /* 사장님 업무: 개업 후속 할 일 등 사장님만 보는 업무 */
+      /* 대표자 업무: 개업 후속 할 일 등 대표자만 보는 업무 */
       const ownerSetup = state.tasks.filter(function (t) { return t.scope === 'owner' && t.section === 'setup'; }).sort(taskSort);
       const ownerDaily = state.tasks.filter(function (t) { return t.scope === 'owner' && t.section === 'daily'; });
-      html += renderSetupBlockHTML('📌 사장님 할 일', '개업 후속 · 사업·행정', ownerSetup, 'setup', 'owner');
+      html += renderSetupBlockHTML('📌 대표자 할 일', '개업 후속 · 사업·행정', ownerSetup, 'setup', 'owner');
       if (ownerDaily.length) {
-        html += '<section class="block"><div class="sec-head"><div class="sec-title"><h3>🔁 사장님 반복 업무</h3></div>' +
+        html += '<section class="block"><div class="sec-head"><div class="sec-title"><h3>🔁 대표자 반복 업무</h3></div>' +
           '<button type="button" class="btn sm soft" data-act="task-add" data-section="daily" data-scope="owner">＋ 추가</button></div>' +
           renderTaskGroupsHTML(ownerDaily) + '</section>';
       }
@@ -933,8 +933,8 @@
   function openTaskSheet(task, presetSection, presetScope) {
     const isEdit = !!task;
     const scope = task ? (task.scope || 'staff') : (presetScope || taskScope || 'staff');
-    /* 사장님 업무는 2차 잠금 해제 상태에서만 열린다 */
-    if (scope === 'owner' && !ownerUnlocked) { toast('사장님 잠금을 먼저 풀어 주세요'); return; }
+    /* 대표자 업무는 2차 잠금 해제 상태에서만 열린다 */
+    if (scope === 'owner' && !ownerUnlocked) { toast('대표자 잠금을 먼저 풀어 주세요'); return; }
     const defaultSection = scope === 'owner' ? 'setup' : (presetSection || 'daily');
     const t = task || {
       section: defaultSection, scope: scope,
@@ -947,10 +947,10 @@
     let scopeField = '';
     let sectionField = '';
     if (scope === 'owner') {
-      scopeField = '<div class="sheet-badge owner">🔐 사장님 업무 · 사장님만 볼 수 있어요</div>';
+      scopeField = '<div class="sheet-badge owner">🔐 대표자 업무 · 대표자만 볼 수 있어요</div>';
       sectionField = field('구분', '<select class="input" name="f_section" id="taskSection">' +
-        '<option value="setup"' + (t.section === 'setup' ? ' selected' : '') + '>사장님 할 일 (개업 후속)</option>' +
-        '<option value="daily"' + (t.section === 'daily' ? ' selected' : '') + '>사장님 반복 업무</option></select>');
+        '<option value="setup"' + (t.section === 'setup' ? ' selected' : '') + '>대표자 할 일 (개업 후속)</option>' +
+        '<option value="daily"' + (t.section === 'daily' ? ' selected' : '') + '>대표자 반복 업무</option></select>');
     } else {
       scopeField = '<div class="sheet-badge">👥 직원 업무 · 매장에서 모두가 볼 수 있어요</div>';
       sectionField = field('구분', '<select class="input" name="f_section" id="taskSection">' +
@@ -958,7 +958,7 @@
         '<option value="setup"' + (t.section === 'setup' ? ' selected' : '') + '>한 번만 할 일</option></select>');
     }
     openSheet({
-      title: isEdit ? (scope === 'owner' ? '사장님 업무 수정' : '직원 업무 수정') : (scope === 'owner' ? '사장님 업무 추가' : '직원 업무 추가'),
+      title: isEdit ? (scope === 'owner' ? '대표자 업무 수정' : '직원 업무 수정') : (scope === 'owner' ? '대표자 업무 추가' : '직원 업무 추가'),
       submitLabel: isEdit ? '수정 저장' : '추가',
       danger: isEdit ? {
         label: '삭제',
@@ -1009,7 +1009,7 @@
   function resetDaily() {
     const daily = state.tasks.filter(function (t) { return t.scope === 'staff' && t.section === 'daily'; });
     if (!daily.length) { toast('일상 업무가 없어요'); return; }
-    if (!confirm('일상 매장 업무 체크를 모두 해제할까요?\n사장님 업무는 그대로 둡니다.')) return;
+    if (!confirm('일상 매장 업무 체크를 모두 해제할까요?\n대표자 업무는 그대로 둡니다.')) return;
     const ts = nowISO();
     daily.forEach(function (t) {
       if (t.done) {
@@ -1124,7 +1124,7 @@
     const addBtn = document.getElementById('credAddBtn');
     const note = document.getElementById('credNote');
     updateOwnerButtons();
-    /* 사장님 2차 잠금 전에는 계정 목록·추가/수정/삭제를 전혀 그리지 않고 잠금 화면만 보여준다 */
+    /* 대표자 2차 잠금 전에는 계정 목록·추가/수정/삭제를 전혀 그리지 않고 잠금 화면만 보여준다 */
     if (!ownerUnlocked) {
       revealed.clear();
       if (addBtn) addBtn.hidden = true;
@@ -1217,7 +1217,7 @@
     });
   }
 
-  /* ================= 계약서 (사장님 전용) ================= */
+  /* ================= 계약서 (대표자 전용) ================= */
   const OWNER_BIZ = {
     shop: '커피사피엔스 가산 한라원앤원점',
     owner: '권도진',
@@ -2003,10 +2003,10 @@
     try { window.print(); } finally { setTimeout(restore, 800); }
   }
 
-  /* ================= 사장님 2차 잠금 ================= */
+  /* ================= 대표자 2차 잠금 ================= */
   function updateOwnerButtons() {
-    const label = ownerUnlocked ? '🔓 사장님 잠금 해제' : '🔒 사장님 잠금';
-    const title = ownerUnlocked ? '눌러서 사장님 업무·아이디·비번을 다시 잠그기' : '사장님 업무·아이디·비번은 사장님 비밀번호가 필요해요';
+    const label = ownerUnlocked ? '🔓 대표자 잠금 해제' : '🔒 대표자 잠금';
+    const title = ownerUnlocked ? '눌러서 대표자 업무·아이디·비번을 다시 잠그기' : '대표자 업무·아이디·비번은 대표자 비밀번호가 필요해요';
     $$('.owner-chip').forEach(function (b) {
       b.textContent = label;
       b.title = title;
@@ -2025,20 +2025,20 @@
     const inp = form.querySelector('input[name="ownerPw"]');
     const err = form.querySelector('[data-owner-err]');
     const val = inp ? inp.value : '';
-    if (!val) { if (err) err.textContent = '사장님 비밀번호를 입력해 주세요.'; return; }
+    if (!val) { if (err) err.textContent = '대표자 비밀번호를 입력해 주세요.'; return; }
     let ok = false;
     try { ok = (await hashPin(val)) === OWNER_HASH; } catch (e) { ok = false; }
     if (ok) {
       ownerUnlocked = true;
       if (inp) inp.value = '';
-      toast('사장님 잠금 해제');
+      toast('대표자 잠금 해제');
       if (ctx === 'tasks') taskScope = 'owner';
       if (ctx === 'contract' && !contractModel) resetContractModel();
       renderAll();
       updateOwnerButtons();
       return;
     }
-    if (err) err.textContent = '사장님 비밀번호가 달라요. 다시 입력해 주세요.';
+    if (err) err.textContent = '대표자 비밀번호가 달라요. 다시 입력해 주세요.';
     if (inp) {
       inp.value = '';
       inp.classList.add('shake');
@@ -2055,10 +2055,10 @@
       if (activeTab === 'tasks') taskScope = 'staff';
       renderAll();
       updateOwnerButtons();
-      toast('사장님 잠금');
+      toast('대표자 잠금');
       return;
     }
-    /* 잠금 상태에서 누르면 사장님 비밀번호 입력란으로 안내 */
+    /* 잠금 상태에서 누르면 대표자 비밀번호 입력란으로 안내 */
     if (activeTab === 'tasks' && taskScope !== 'owner') {
       taskScope = 'owner';
       renderTasks();
@@ -2291,7 +2291,7 @@
   function lock() {
     sessionStorage.removeItem(SS_UNLOCKED);
     revealed.clear();
-    /* 1차 잠금(앱 잠그기/새로고침)되면 사장님 2차 잠금도 다시 걸린다 */
+    /* 1차 잠금(앱 잠그기/새로고침)되면 대표자 2차 잠금도 다시 걸린다 */
     ownerUnlocked = false;
     taskScope = 'staff';
     resetContractModel();
@@ -2307,7 +2307,7 @@
     pinBuf = ''; pinBusy = false; updateDots(); setPinMsg('');
     document.getElementById('lockScreen').hidden = true;
     document.documentElement.classList.remove('is-locked');
-    /* 1차 잠금만 풀린다 — 사장님 2차 잠금은 별도 비밀번호로 다시 해제 */
+    /* 1차 잠금만 풀린다 — 대표자 2차 잠금은 별도 비밀번호로 다시 해제 */
     ownerUnlocked = false;
     renderAll();
     updateOwnerButtons();
@@ -2457,7 +2457,7 @@
       }
     });
 
-    /* 계약서 탭 (사장님 잠금 해제 상태에서만 동작) */
+    /* 계약서 탭 (대표자 잠금 해제 상태에서만 동작) */
     document.getElementById('panel-contract').addEventListener('click', function (e) {
       const el = e.target.closest('[data-cact]');
       if (!el || !ownerUnlocked) return;
@@ -2486,7 +2486,7 @@
       if (t && t.name && String(t.name).indexOf('c_') === 0) setTimeout(syncContract, 0);
     });
 
-    /* 사장님 2차 잠금: 업무·아이디 비번·계약서 영역의 비밀번호 폼과 '사장님 잠금' 버튼 */
+    /* 대표자 2차 잠금: 업무·아이디 비번·계약서 영역의 비밀번호 폼과 '대표자 잠금' 버튼 */
     ['taskBody', 'credBody', 'contractBody'].forEach(function (id) {
       const wrap = document.getElementById(id);
       if (!wrap) return;

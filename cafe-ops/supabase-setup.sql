@@ -30,7 +30,7 @@ create table if not exists public.cafe_ops_tasks (
 );
 
 -- 기존 프로젝트에 이미 tasks 테이블이 있던 경우: scope 컬럼 추가 + 제약
--- (개업 후속 할 일(setup)은 사장님 업무(owner), 일상 업무(daily)는 직원 업무(staff)로 한 번 분류)
+-- (개업 후속 할 일(setup)은 대표자 업무(owner), 일상 업무(daily)는 직원 업무(staff)로 한 번 분류)
 alter table public.cafe_ops_tasks add column if not exists scope text not null default 'staff';
 alter table public.cafe_ops_tasks drop constraint if exists cafe_ops_tasks_scope_check;
 alter table public.cafe_ops_tasks add constraint cafe_ops_tasks_scope_check check (scope in ('staff', 'owner'));
