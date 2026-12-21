@@ -3,35 +3,47 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>가산점 매장 수첩</title>
-<meta name="description" content="커피사피엔스 가산 한라원앤원점 매장 운영 수첩 — 사야 할 물품, 매장 업무, 매장 정보, 아이디·비번">
-<meta name="theme-color" content="#FBF5EA">
+<title>커피사피엔스 가산 한라원앤원 관리수첩</title>
+<meta name="description" content="커피사피엔스 가산 한라원앤원점 관리수첩 — 사야 할 물품, 매장 업무, 매장 정보, 아이디·비번">
+<meta name="application-name" content="커피사피엔스 가산 한라원앤원 관리수첩">
+<meta name="theme-color" content="#1A287B">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="가산점 수첩">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="커피사피엔스 가산 한라원앤원 관리수첩">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
   :root{
-    --cream:#FBF5EA; --cream2:#F3E9D8; --card:#FFFDF8; --ink:#2B211A; --ink2:#6A5C4E;
-    --line:#E4D6C1; --line2:#EFE5D4; --line-strong:#CDBBA1;
-    --espresso:#3E2A1E; --sage:#3A664E; --sage-d:#2C4F3C; --sage-soft:#E4EEDF;
-    --on-accent:#FFFFFF; --gold:#B08540; --gold-ink:#7E5A22; --amber:#9A5B17;
-    --danger:#B23A2E; --danger-soft:#F9E5E1;
-    --shadow:0 1px 0 rgba(60,40,20,.04), 0 8px 22px rgba(90,70,40,.08);
-    --chip-on-bg:#3E2A1E; --chip-on-ink:#FBF5EA;
+    /* 커피사피엔스 브랜드: 딥 네이비 #1A287B + SAPI 시안 #1B98D1 + 화이트 */
+    --navy:#1A287B; --navy-hi:#2A48B8; --navy-d:#121C58;
+    --sapi:#1B98D1; --sapi-d:#1478AE; --sapi-ink:#0E6E9C;
+    --cream:#F2F5FC; --cream2:#E7EEF9; --card:#FFFFFF; --ink:#14204A; --ink2:#5A688C;
+    --line:#D8E2F2; --line2:#E7EEF8; --line-strong:#B7C5E1;
+    --espresso:#1A287B; --sage:#1785BE; --sage-d:#0F6C9E; --sage-soft:#E1F2FB;
+    --on-accent:#FFFFFF; --gold:#1B98D1; --gold-ink:#1A287B; --amber:#B26A12;
+    --danger:#C0392B; --danger-soft:#FBEAE8;
+    --shadow:0 1px 0 rgba(26,40,123,.04), 0 8px 22px rgba(26,40,123,.08);
+    --chip-on-bg:#1A287B; --chip-on-ink:#FFFFFF;
+    --head-bg:linear-gradient(135deg,#1A287B 0%,#22389B 100%);
+    --head-ink:#FFFFFF; --head-sub:#8FD9F7;
+    --lock-bg:radial-gradient(120% 78% at 50% 0%, #2A48B8 0%, #1A287B 48%, #111A55 100%);
   }
   @media (prefers-color-scheme: dark){
     :root{
-      --cream:#191512; --cream2:#221D18; --card:#201B16; --ink:#F3EBDF; --ink2:#B7AA98;
-      --line:#3B3228; --line2:#2E271F; --line-strong:#5A4C3B;
-      --espresso:#F3EBDF; --sage:#7CBB99; --sage-d:#9AD0B0; --sage-soft:#243327;
-      --on-accent:#0F2419; --gold:#D3AC6A; --gold-ink:#E0BE84; --amber:#E0A45C;
+      --navy:#1A287B; --navy-hi:#2A48B8; --navy-d:#101848;
+      --sapi:#4CB8E8; --sapi-d:#8AD8F5; --sapi-ink:#8AD8F5;
+      --cream:#0C1230; --cream2:#161F45; --card:#141C3E; --ink:#EEF3FF; --ink2:#A7B5DA;
+      --line:#27335F; --line2:#1D2750; --line-strong:#42528A;
+      --espresso:#EAF1FF; --sage:#3FA9DC; --sage-d:#8AD8F5; --sage-soft:#12304A;
+      --on-accent:#04192B; --gold:#4CB8E8; --gold-ink:#8AD8F5; --amber:#F0B15E;
       --danger:#F08A7C; --danger-soft:#3A211D;
       --shadow:0 1px 0 rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
-      --chip-on-bg:#F3EBDF; --chip-on-ink:#191512;
+      --chip-on-bg:#2E46B8; --chip-on-ink:#FFFFFF;
+      --head-bg:linear-gradient(135deg,#151F63 0%,#1D2F8C 100%);
+      --head-ink:#FFFFFF; --head-sub:#8FD9F7;
+      --lock-bg:radial-gradient(120% 78% at 50% 0%, #1E338F 0%, #141E63 48%, #0A1038 100%);
     }
   }
   *,*::before,*::after{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
@@ -50,11 +62,16 @@
   /* ---------- 기본 레이아웃 ---------- */
   .wrap{max-width:680px; margin:0 auto; padding:0 16px calc(112px + env(safe-area-inset-bottom));}
   .app-head{
-    position:sticky; top:0; z-index:20; display:flex; align-items:center; justify-content:space-between; gap:12px;
-    padding:calc(12px + env(safe-area-inset-top)) 0 12px; background:var(--cream);
+    position:sticky; top:0; z-index:20; display:flex; align-items:center; justify-content:space-between; gap:10px;
+    margin:0 -16px; padding:calc(10px + env(safe-area-inset-top)) 16px 11px;
+    background:var(--head-bg); color:var(--head-ink);
+    border-radius:0 0 18px 18px; box-shadow:0 6px 20px rgba(26,40,123,.22);
   }
-  .brand small{display:block; font-size:11px; letter-spacing:.16em; font-weight:800; color:var(--gold-ink)}
-  .brand h1{font-size:23px; font-weight:800; letter-spacing:-.03em; line-height:1.25}
+  .brand{display:flex; align-items:center; gap:8px; min-width:0}
+  .brand-mark{width:36px; height:36px; flex:0 0 auto; display:block; filter:drop-shadow(0 2px 5px rgba(0,0,0,.25))}
+  .brand-txt{min-width:0}
+  .brand small{display:block; font-size:10.5px; letter-spacing:.12em; font-weight:800; color:var(--head-sub); line-height:1.25}
+  .brand h1{font-size:16px; font-weight:800; letter-spacing:-.04em; line-height:1.3; color:var(--head-ink); white-space:nowrap}
   .head-right{display:flex; align-items:center; gap:2px}
   .sync-pill{
     height:44px; padding:0 12px; border-radius:999px; border:1px solid var(--line); background:var(--card);
@@ -63,6 +80,12 @@
   .sync-pill .dot{width:8px; height:8px; border-radius:50%; background:#9A8E7F; display:inline-block; flex:0 0 auto}
   .sync-pill.ok .dot{background:var(--sage)}
   .sync-pill.warn .dot{background:var(--amber)}
+  .app-head .sync-pill{height:38px; padding:0 10px; border-color:rgba(255,255,255,.24); background:rgba(255,255,255,.12); color:#EAF2FF; backdrop-filter:blur(6px)}
+  .app-head .sync-pill .dot{background:#9DB0E8}
+  .app-head .sync-pill.ok .dot{background:#5FE0A6}
+  .app-head .sync-pill.warn .dot{background:#FFC65C}
+  .app-head .icon-btn{width:40px; height:40px; color:#EAF2FF; border-radius:12px}
+  .app-head .icon-btn:active{background:rgba(255,255,255,.16)}
 
   .panel{display:none; padding-top:4px}
   .panel.active{display:block; animation:fadeIn .18s ease}
@@ -79,7 +102,7 @@
     transition:transform .12s ease, background .15s ease;
   }
   .btn:active{transform:scale(.97)}
-  .btn.primary{background:var(--sage); color:var(--on-accent)}
+  .btn.primary{background:linear-gradient(135deg,#1B98D1 0%,#1478B4 100%); color:#FFFFFF; box-shadow:0 3px 10px rgba(27,152,209,.28)}
   .btn.ghost{background:transparent; color:var(--ink); border-color:var(--line-strong)}
   .btn.soft{background:var(--cream2); color:var(--ink); border-color:var(--line)}
   .btn.danger-ghost{background:transparent; color:var(--danger); border-color:var(--danger)}
@@ -171,7 +194,7 @@
   .sec-head h3{font-size:16.5px; letter-spacing:-.02em; font-weight:800}
   .sec-meta{font-size:12px; color:var(--ink2); font-weight:600}
   .progress{height:8px; border-radius:999px; background:var(--cream2); overflow:hidden; margin-bottom:10px; border:1px solid var(--line2)}
-  .progress i{display:block; height:100%; background:var(--sage); border-radius:999px; transition:width .3s ease}
+  .progress i{display:block; height:100%; background:linear-gradient(90deg,#1B98D1,#58C4EE); border-radius:999px; transition:width .3s ease}
   .daily-tools{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:2px 0 10px}
   .grp-label{display:flex; align-items:center; gap:8px; margin:14px 2px 7px; font-size:12.5px; font-weight:800; color:var(--sage-d); letter-spacing:.02em}
   .grp-label i{flex:1 1 auto; height:1px; background:var(--line)}
@@ -221,7 +244,7 @@
   .tabbar-inner{
     display:grid; grid-template-columns:repeat(4,1fr); gap:4px; width:100%; max-width:560px;
     background:var(--card); border:1px solid var(--line); border-radius:20px; padding:6px;
-    box-shadow:0 8px 30px rgba(60,40,20,.16);
+    box-shadow:0 8px 30px rgba(26,40,123,.16);
   }
   .tab{
     position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
@@ -239,11 +262,11 @@
   body.sheet-open{overflow:hidden}
   #sheetWrap{position:fixed; inset:0; z-index:60; display:none}
   #sheetWrap.open{display:block}
-  .sheet-backdrop{position:absolute; inset:0; background:rgba(30,20,12,.45); animation:fadeIn .15s ease}
+  .sheet-backdrop{position:absolute; inset:0; background:rgba(10,16,50,.48); animation:fadeIn .15s ease}
   .sheet{
     position:absolute; left:0; right:0; bottom:0; margin:0 auto; width:100%; max-width:680px;
     max-height:90vh; max-height:90dvh; background:var(--cream); border-radius:22px 22px 0 0;
-    box-shadow:0 -10px 40px rgba(30,20,10,.25); display:flex; flex-direction:column;
+    box-shadow:0 -10px 40px rgba(10,16,50,.28); display:flex; flex-direction:column;
     animation:sheetUp .22s cubic-bezier(.2,.8,.2,1); padding-bottom:env(safe-area-inset-bottom);
   }
   @keyframes sheetUp{from{transform:translateY(40px); opacity:.6} to{transform:none; opacity:1}}
@@ -279,46 +302,48 @@
 
   /* ---------- PIN 잠금 화면 ---------- */
   .lock{
-    position:fixed; inset:0; z-index:100; background:var(--cream); display:flex; align-items:center; justify-content:center;
+    position:fixed; inset:0; z-index:100; background:var(--lock-bg); display:flex; align-items:center; justify-content:center;
     padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom)); overflow-y:auto;
   }
   .lock-inner{width:100%; max-width:340px; text-align:center}
-  .lock-brand small{display:block; font-size:11px; letter-spacing:.18em; font-weight:800; color:var(--gold-ink)}
-  .lock-brand h1{margin:2px 0 0; font-size:26px; letter-spacing:-.03em; font-weight:800}
-  .lock-brand p{margin:6px 0 0; font-size:13px; color:var(--ink2)}
+  .lock-brand small{display:block; font-size:11px; letter-spacing:.18em; font-weight:800; color:#8FD9F7}
+  .lock-logo{display:block; width:208px; max-width:78%; height:auto; margin:0 auto 16px; filter:drop-shadow(0 6px 16px rgba(0,0,0,.28))}
+  .lock-brand h1{margin:2px 0 0; font-size:21px; letter-spacing:-.03em; font-weight:800; color:#FFFFFF}
+  .lock-brand p{margin:6px 0 0; font-size:13px; color:#B9CBF7}
   .pin-dots{display:flex; justify-content:center; gap:16px; margin:30px 0 8px}
   .pin-dots i{
-    width:16px; height:16px; border-radius:50%; border:2px solid var(--line-strong); background:transparent;
+    width:16px; height:16px; border-radius:50%; border:2px solid rgba(255,255,255,.42); background:transparent;
     transition:background .12s, border-color .12s, transform .12s;
   }
-  .pin-dots i.on{background:var(--espresso); border-color:var(--espresso); transform:scale(1.08)}
+  .pin-dots i.on{background:#5BCBF5; border-color:#5BCBF5; transform:scale(1.08)}
   .pin-dots.shake{animation:shake .42s ease}
   @keyframes shake{
     0%,100%{transform:translateX(0)} 20%{transform:translateX(-8px)} 40%{transform:translateX(7px)}
     60%{transform:translateX(-5px)} 80%{transform:translateX(3px)}
   }
-  .pin-msg{min-height:22px; font-size:13px; font-weight:700; color:var(--danger)}
+  .pin-msg{min-height:22px; font-size:13px; font-weight:700; color:#FFB3A7}
   .keypad{display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-top:14px}
   .key{
-    height:66px; border-radius:20px; border:1px solid var(--line); background:var(--card); color:var(--ink);
-    font-size:24px; font-weight:600; box-shadow:var(--shadow); display:flex; align-items:center; justify-content:center;
-    user-select:none; -webkit-user-select:none;
+    height:66px; border-radius:20px; border:1px solid rgba(255,255,255,.18); background:rgba(255,255,255,.10); color:#FFFFFF;
+    font-size:24px; font-weight:600; box-shadow:0 4px 14px rgba(3,8,40,.22); display:flex; align-items:center; justify-content:center;
+    user-select:none; -webkit-user-select:none; backdrop-filter:blur(6px);
   }
-  .key:active{background:var(--cream2); transform:scale(.96)}
-  .key.fn{font-size:16px; font-weight:800; color:var(--ink2); background:transparent; box-shadow:none; border-color:transparent}
+  .key:active{background:rgba(255,255,255,.22); transform:scale(.96)}
+  .key.fn{font-size:16px; font-weight:800; color:#B9CBF7; background:transparent; box-shadow:none; border-color:transparent}
   .key.blank{visibility:hidden; pointer-events:none}
 
   /* ---------- 토스트 ---------- */
   #toast{
     position:fixed; left:50%; bottom:calc(96px + env(safe-area-inset-bottom)); transform:translate(-50%, 12px); z-index:90;
     background:var(--espresso); color:var(--cream); font-size:13px; font-weight:700; padding:10px 16px; border-radius:999px;
-    box-shadow:0 8px 26px rgba(30,20,10,.3); opacity:0; pointer-events:none; transition:opacity .2s, transform .2s;
+    box-shadow:0 8px 26px rgba(10,16,50,.32); opacity:0; pointer-events:none; transition:opacity .2s, transform .2s;
     max-width:calc(100vw - 32px); text-align:center;
   }
   #toast.show{opacity:1; transform:translate(-50%, 0)}
 
   @media (max-width:360px){
-    .brand h1{font-size:21px}
+    .brand h1{font-size:14px}
+    .brand-mark{width:32px; height:32px}
     .panel-head h2{font-size:18px}
     .secret-k{flex-basis:48px}
   }
@@ -329,8 +354,11 @@
 <div class="wrap" id="app">
   <header class="app-head">
     <div class="brand">
-      <small>COFFEE SAPIENS · 가산점</small>
-      <h1>매장 수첩</h1>
+      <img class="brand-mark" src="sapi-mark.png" alt="" aria-hidden="true">
+      <div class="brand-txt">
+        <small>커피사피엔스</small>
+        <h1>가산 한라원앤원 관리수첩</h1>
+      </div>
     </div>
     <div class="head-right">
       <button type="button" class="sync-pill" id="syncPill" aria-label="동기화 상태 · 설정 열기"><i class="dot"></i><span>로컬</span></button>
@@ -411,8 +439,8 @@
 <div class="lock" id="lockScreen" hidden>
   <div class="lock-inner">
     <div class="lock-brand">
-      <small>COFFEE SAPIENS · 가산점</small>
-      <h1>매장 수첩</h1>
+      <img class="lock-logo" src="brand-logo.png" alt="COFFEE SAPIENS">
+      <h1>커피사피엔스 가산 한라원앤원 관리수첩</h1>
       <p>PIN 4자리를 입력하세요</p>
     </div>
     <div class="pin-dots" id="pinDots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>

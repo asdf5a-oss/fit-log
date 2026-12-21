@@ -1,4 +1,4 @@
-/* 커피사피엔스 가산 한라원앤원점 — 매장 수첩 (cafe-ops) */
+/* 커피사피엔스 가산 한라원앤원 관리수첩 (cafe-ops) */
 (function () {
   'use strict';
 

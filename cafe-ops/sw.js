@@ -1,4 +1,4 @@
-/* 가산점 매장 수첩 (cafe-ops) — 설치형 앱 요건용 최소 서비스 워커 (캐시하지 않음, 항상 최신) */
+/* 커피사피엔스 가산 한라원앤원 관리수첩 (cafe-ops) — 설치형 앱 요건용 최소 서비스 워커 (캐시하지 않음, 항상 최신) */
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (event) {
   event.waitUntil((async function () {

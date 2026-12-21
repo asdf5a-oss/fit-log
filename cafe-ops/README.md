@@ -1,6 +1,6 @@
-# ☕ 가산점 매장 수첩 (cafe-ops)
+# ☕ 커피사피엔스 가산 한라원앤원 관리수첩 (cafe-ops)
 
-커피사피엔스 가산 한라원앤원점 운영 관리 웹사이트.
+커피사피엔스 가산 한라원앤원점 운영 관리 웹사이트. 브랜드 컬러는 공식 로고에서 뽑은 딥 네이비 `#1A287B` + SAPI 시안 `#1B98D1`을 쓰고, 아이콘·헤더·잠금 화면에 공식 SAPI 캐릭터와 로고를 넣었다.
 배포 주소: https://asdf5a-oss.github.io/fit-log/cafe-ops/
 
 ## 구성 파일
@@ -12,7 +12,8 @@
 | `config.js` | 공용 Supabase URL·anon key를 넣어 두는 곳 (비어 있으면 ⚙️ 설정에서 입력) |
 | `supabase-setup.sql` | Supabase SQL Editor에 한 번 붙여 넣는 테이블·정책·Realtime SQL |
 | `manifest.json`, `sw.js`, 아이콘 | PWA(홈 화면 추가)용 |
-| `favicon.svg` | 파비콘 |
+| `favicon.svg`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` | 파비콘·PWA 아이콘 (네이비 배경 + SAPI 캐릭터) |
+| `sapi-mark.png`, `brand-logo.png` | 헤더 SAPI 마크·잠금 화면 화이트 로고 |
 
 ## 사용법
 
