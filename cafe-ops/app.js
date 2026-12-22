@@ -665,9 +665,9 @@
       '<button type="button" class="check' + (it.done ? ' on' : '') + '" data-act="shop-toggle" data-id="' + esc(it.id) + '" aria-label="' + (it.done ? '구매 완료 취소' : '구매 완료') + ': ' + esc(it.name) + '"></button>' +
       '<div class="row-main" data-act="shop-edit" data-id="' + esc(it.id) + '" role="button" tabindex="0">' +
         '<div class="row-title">' + esc(it.name) + (it.qty ? ' <span class="qty">' + esc(it.qty) + '</span>' : '') + '</div>' +
-        '<div class="row-sub">' + esc(it.category) + (it.memo ? ' · ' + esc(it.memo) : '') + '</div>' +
         (link ? '<a class="shop-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(it.name + ' 링크 열기') + '">' +
           '<span class="shop-link-url">' + esc(credUrlLabel(link)) + '</span><span class="shop-link-go">열기 ↗</span></a>' : '') +
+        '<div class="row-sub">' + esc(it.category) + (it.memo ? ' · ' + esc(it.memo) : '') + '</div>' +
       '</div>' +
       '<button type="button" class="icon-btn sm" data-act="shop-edit" data-id="' + esc(it.id) + '" aria-label="수정">✏️</button>' +
       '<button type="button" class="icon-btn sm" data-act="shop-del" data-id="' + esc(it.id) + '" aria-label="삭제">🗑️</button>' +
