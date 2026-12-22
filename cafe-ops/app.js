@@ -772,7 +772,7 @@
     return ((Number(a.sort) || 0) - (Number(b.sort) || 0)) || String(a.created_at || '').localeCompare(String(b.created_at || ''));
   }
 
-  /* 대표자 2차 잠금 입력 화면 (🔑 아이디·비번 탭, 📋 대표자 업무, 📄 계약서 공통) */
+  /* 대표자 2차 잠금 입력 화면 (🏪 매장 정보 탭, 🔑 아이디·비번 탭, 📋 대표자 업무, 📄 계약서 공통) */
   function ownerLockHTML(ctx) {
     return '<div class="owner-lock">' +
       '<div class="owner-lock-ico" aria-hidden="true">🔐</div>' +
@@ -962,6 +962,15 @@
   function renderInfo() {
     const body = document.getElementById('infoBody');
     if (!body) return;
+    const addBtn = document.getElementById('infoAddBtn');
+    updateOwnerButtons();
+    /* 대표자 2차 잠금 전에는 매장 정보 목록·추가/수정/삭제를 전혀 그리지 않고 잠금 화면만 보여준다 */
+    if (!ownerUnlocked) {
+      if (addBtn) addBtn.hidden = true;
+      body.innerHTML = ownerLockHTML('info');
+      return;
+    }
+    if (addBtn) addBtn.hidden = false;
     const items = state.info.slice().sort(function (a, b) {
       return (a.sort - b.sort) || String(a.created_at || '').localeCompare(String(b.created_at || ''));
     });
@@ -1942,7 +1951,7 @@
   /* ================= 대표자 2차 잠금 ================= */
   function updateOwnerButtons() {
     const label = ownerUnlocked ? '🔓 대표자 잠금 해제' : '🔒 대표자 잠금';
-    const title = ownerUnlocked ? '눌러서 대표자 업무·아이디·비번을 다시 잠그기' : '대표자 업무·아이디·비번은 대표자 비밀번호가 필요해요';
+    const title = ownerUnlocked ? '눌러서 대표자 업무·매장 정보·아이디·비번·계약서를 다시 잠그기' : '대표자 업무·매장 정보·아이디·비번·계약서는 대표자 비밀번호가 필요해요';
     $$('.owner-chip').forEach(function (b) {
       b.textContent = label;
       b.title = title;
@@ -1998,6 +2007,8 @@
     if (activeTab === 'tasks' && taskScope !== 'owner') {
       taskScope = 'owner';
       renderTasks();
+    } else if (activeTab === 'info') {
+      renderInfo();
     } else if (activeTab === 'creds') {
       renderCreds();
     } else if (activeTab === 'contract') {
@@ -2107,7 +2118,7 @@
           '</div>' +
           '<div class="set-block">' +
             '<h4>안내</h4>' +
-            '<p class="hint">· 앱을 열면 바로 들어가요. 대표자 전용 탭(🔑 아이디·비번, 🔒 대표자 업무, 📄 계약서)은 대표자 비밀번호로 잠겨 있고, 새로고침하거나 🔒 대표자 잠금을 누르면 다시 잠겨요.<br>· 데이터는 Supabase에 그대로 저장되니 아주 민감한 정보는 적지 않는 편이 안전해요.<br>· Supabase를 연결하지 않아도 이 기기의 브라우저에 자동 저장돼요.</p>' +
+            '<p class="hint">· 앱을 열면 바로 들어가요. 대표자 전용 탭(🏪 매장 정보, 🔑 아이디·비번, 🔒 대표자 업무, 📄 계약서)은 대표자 비밀번호로 잠겨 있고, 새로고침하거나 🔒 대표자 잠금을 누르면 다시 잠겨요.<br>· 데이터는 Supabase에 그대로 저장되니 아주 민감한 정보는 적지 않는 편이 안전해요.<br>· Supabase를 연결하지 않아도 이 기기의 브라우저에 자동 저장돼요.</p>' +
           '</div>' +
           '<div class="sheet-actions"><button type="button" class="btn primary grow" data-sheet-close>닫기</button></div>' +
         '</div>' +
@@ -2173,6 +2184,7 @@
     });
     /* 탭에 들어올 때마다 잠금 상태를 다시 확인해 그린다 */
     if (tab === 'tasks') renderTasks();
+    if (tab === 'info') renderInfo();
     if (tab === 'creds') renderCreds();
     if (tab === 'contract') renderContracts();
     window.scrollTo(0, 0);
@@ -2246,10 +2258,10 @@
       }
     });
 
-    /* 매장 정보 */
+    /* 매장 정보 (대표자 잠금 해제 상태에서만 동작) */
     document.getElementById('panel-info').addEventListener('click', function (e) {
       const el = e.target.closest('[data-act]');
-      if (!el) return;
+      if (!el || !ownerUnlocked) return;
       const act = el.dataset.act;
       if (act === 'info-add') { openInfoSheet(null); return; }
       const id = el.dataset.id;
@@ -2332,8 +2344,8 @@
       if (t && t.name && String(t.name).indexOf('c_') === 0) setTimeout(syncContract, 0);
     });
 
-    /* 대표자 2차 잠금: 업무·아이디 비번·계약서 영역의 비밀번호 폼과 '대표자 잠금' 버튼 */
-    ['taskBody', 'credBody', 'contractBody'].forEach(function (id) {
+    /* 대표자 2차 잠금: 업무·매장 정보·아이디 비번·계약서 영역의 비밀번호 폼과 '대표자 잠금' 버튼 */
+    ['taskBody', 'infoBody', 'credBody', 'contractBody'].forEach(function (id) {
       const wrap = document.getElementById(id);
       if (!wrap) return;
       wrap.addEventListener('submit', function (e) {

@@ -485,14 +485,17 @@
       <div id="taskBody"></div>
     </section>
 
-    <!-- 3. 매장 정보 -->
+    <!-- 3. 매장 정보 (대표자 전용) -->
     <section class="panel" id="panel-info" aria-label="매장 정보">
       <div class="panel-head">
         <div>
           <h2>🏪 매장 정보</h2>
-          <p class="panel-sub">눌러서 바로 복사할 수 있어요</p>
+          <p class="panel-sub">매장 기본 정보를 한곳에 · 대표자 전용</p>
         </div>
-        <button type="button" class="btn primary" data-act="info-add">＋ 항목</button>
+        <div class="cred-head-actions">
+          <button type="button" class="owner-chip" id="infoOwnerLockBtn">🔒 대표자 잠금</button>
+          <button type="button" class="btn primary" id="infoAddBtn" data-act="info-add" hidden>＋ 항목</button>
+        </div>
       </div>
       <div id="infoBody"></div>
     </section>
@@ -554,7 +557,7 @@
 <!-- 토스트 -->
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="config.js?v=20261221c"></script>
-<script src="app.js?v=20261221c"></script>
+<script src="config.js?v=20261222a"></script>
+<script src="app.js?v=20261222a"></script>
 </body>
 </html>
