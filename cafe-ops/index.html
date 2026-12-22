@@ -263,6 +263,15 @@
   .secret-v.pw{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; letter-spacing:.04em}
   .secret-v.muted{color:var(--ink2); font-weight:500; letter-spacing:0}
   .cred-memo{font-size:12.5px; color:var(--ink2); margin-top:6px; white-space:pre-line}
+  .cred-link{
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    margin-top:8px; padding:10px 12px; min-height:44px; border-radius:12px;
+    background:var(--sage-soft); border:1px solid var(--sage); color:var(--sage-d);
+    font-size:13px; font-weight:800; text-decoration:none;
+  }
+  .cred-link:active{filter:brightness(.97)}
+  .cred-link-url{flex:1 1 auto; min-width:0; font-weight:700; word-break:break-all; overflow-wrap:anywhere}
+  .cred-link-go{flex:0 0 auto; white-space:nowrap}
 
   /* ---------- 바텀 탭 ---------- */
   .tabbar{
@@ -558,6 +567,6 @@
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="config.js?v=20261222a"></script>
-<script src="app.js?v=20261222a"></script>
+<script src="app.js?v=20261222b"></script>
 </body>
 </html>

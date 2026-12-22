@@ -69,6 +69,17 @@
   function maxSort(arr) {
     return (arr || []).reduce(function (m, x) { return Math.max(m, Number(x.sort) || 0); }, 0);
   }
+  /* 계정 사이트 주소 정리: 빈 값이면 '', 스킴이 없으면 https:// 를 붙이고, http(s) 가 아닌 주소는 버린다 */
+  function cleanCredUrl(v) {
+    let u = String(v == null ? '' : v).trim();
+    if (!u) return '';
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = 'https://' + u;
+    if (!/^https?:\/\//i.test(u)) return '';
+    return u;
+  }
+  function credUrlLabel(u) {
+    return String(u || '').replace(/^https?:\/\//i, '').replace(/\/$/, '');
+  }
   function prettyDate(ymd) {
     if (ymd === todayStr()) return '오늘';
     const p = String(ymd || '').split('-');
@@ -145,12 +156,13 @@
   }
   function seedCreds() {
     return [
-      ['세무·행정', '홈택스', '권도진 님 명의 · 간편인증'],
-      ['발주·식자재', 'CJ프레시웨이 온리원푸드넷', '거래 계정'],
-      ['발주·식자재', '식봄 판매자', 'foodspring.co.kr/seller/1517'],
-      ['배달앱', '배달의민족', '대표자 계정'],
-      ['배달앱', '쿠팡이츠', '대표자 계정'],
-      ['배달앱', '요기요', '대표자 계정']
+      ['세무·행정', '홈택스', '권도진 님 명의 · 간편인증', ''],
+      ['발주·식자재', 'CJ프레시웨이 온리원푸드넷', '거래 계정', 'https://onlyonefoodnetfo.ifresh.co.kr/'],
+      ['발주·식자재', '사피엔스정산', '커피사피엔스 가맹점 포털 · 정산', 'https://sapiens-st.cvve.kr/000_login/login.php'],
+      ['발주·식자재', '식봄 판매자', 'foodspring.co.kr/seller/1517', ''],
+      ['배달앱', '배달의민족', '대표자 계정', ''],
+      ['배달앱', '쿠팡이츠', '대표자 계정', ''],
+      ['배달앱', '요기요', '대표자 계정', '']
     ];
   }
 
@@ -171,7 +183,7 @@
       return { id: uid(), label: r[0], value: r[1], memo: r[2], sort: (idx + 1) * 10, created_at: ts, updated_at: ts };
     });
     const creds = seedCreds().map(function (r, idx) {
-      return { id: uid(), category: r[0], site: r[1], username: '', password: '', memo: r[2], sort: (idx + 1) * 10, created_at: ts, updated_at: ts };
+      return { id: uid(), category: r[0], site: r[1], username: '', password: '', memo: r[2], url: r[3] || '', sort: (idx + 1) * 10, created_at: ts, updated_at: ts };
     });
     return {
       shopping: [], tasks: tasks, info: info, creds: creds,
@@ -241,7 +253,7 @@
       x.sort = Number(x.sort) || 0;
     });
     s.creds.forEach(function (x) {
-      x.username = x.username || ''; x.password = x.password || ''; x.memo = x.memo || '';
+      x.username = x.username || ''; x.password = x.password || ''; x.memo = x.memo || ''; x.url = x.url || '';
       x.sort = Number(x.sort) || 0;
     });
     return s;
@@ -1040,6 +1052,7 @@
   function credCardHTML(c) {
     const hasU = !!c.username, hasP = !!c.password;
     const show = revealed.has(c.id);
+    const link = cleanCredUrl(c.url);
     return '<div class="cred-card">' +
       '<div class="cred-head">' +
         '<div class="cred-name"><span class="cred-site">' + esc(c.site) + '</span><span class="tag">' + esc(c.category) + '</span></div>' +
@@ -1048,6 +1061,8 @@
           '<button type="button" class="icon-btn sm" data-act="cred-del" data-id="' + esc(c.id) + '" aria-label="삭제">🗑️</button>' +
         '</div>' +
       '</div>' +
+      (link ? '<a class="cred-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(c.site + ' 사이트 열기') + '">' +
+        '<span class="cred-link-url">' + esc(credUrlLabel(link)) + '</span><span class="cred-link-go">사이트 열기 ↗</span></a>' : '') +
       '<div class="secret-row">' +
         '<span class="secret-k">아이디</span>' +
         '<span class="secret-v' + (hasU ? '' : ' muted') + '">' + (hasU ? esc(c.username) : '미등록') + '</span>' +
@@ -1098,7 +1113,7 @@
 
   function openCredSheet(cred) {
     const isEdit = !!cred;
-    const c = cred || { category: (credFilter !== '전체' ? credFilter : CRED_CATS[0]), site: '', username: '', password: '', memo: '' };
+    const c = cred || { category: (credFilter !== '전체' ? credFilter : CRED_CATS[0]), site: '', username: '', password: '', memo: '', url: '' };
     const catOpts = CRED_CATS.map(function (x) {
       return '<option' + (x === c.category ? ' selected' : '') + '>' + esc(x) + '</option>';
     }).join('');
@@ -1118,6 +1133,7 @@
       } : null,
       body: '<div class="form-err"></div>' +
         field('사이트·서비스명 *', '<input class="input" name="f_site" value="' + esc(c.site) + '" placeholder="예: 홈택스" autocomplete="off">') +
+        field('사이트 주소 (링크)', '<input class="input" name="f_url" value="' + esc(c.url || '') + '" placeholder="예: https://onlyonefoodnetfo.ifresh.co.kr/" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false">') +
         field('카테고리', '<select class="input" name="f_cat">' + catOpts + '</select>') +
         field('아이디', '<input class="input" name="f_user" value="' + esc(c.username) + '" placeholder="로그인 아이디" autocomplete="off" autocapitalize="off" spellcheck="false">') +
         '<label class="field"><span class="field-label">비밀번호</span>' +
@@ -1129,12 +1145,16 @@
       onSubmit: function (form) {
         const site = form.elements['f_site'].value.trim();
         if (!site) { formError(form, '사이트·서비스명을 적어 주세요.'); return false; }
+        const rawUrl = form.elements['f_url'].value.trim();
+        const url = cleanCredUrl(rawUrl);
+        if (rawUrl && !url) { formError(form, '사이트 주소는 http:// 또는 https:// 주소로 적어 주세요.'); return false; }
         const data = {
           category: form.elements['f_cat'].value,
           site: site,
           username: form.elements['f_user'].value.trim(),
           password: form.elements['f_pass'].value,
           memo: form.elements['f_memo'].value.trim(),
+          url: url,
           updated_at: nowISO()
         };
         if (isEdit) {

@@ -53,10 +53,14 @@ create table if not exists public.cafe_ops_creds (
   username   text not null default '',
   password   text not null default '',
   memo       text not null default '',
+  url        text not null default '',
   sort       integer not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- 기존 프로젝트에 이미 creds 테이블이 있던 경우: 계정 사이트 링크(url) 컬럼 추가
+alter table public.cafe_ops_creds add column if not exists url text not null default '';
 
 create table if not exists public.cafe_ops_meta (
   key        text primary key,
