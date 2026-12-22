@@ -237,7 +237,7 @@
     s.shopping.forEach(function (x) {
       x.done = !!x.done;
       x.category = x.category || SHOP_CATS[0];
-      x.qty = x.qty || ''; x.memo = x.memo || '';
+      x.qty = x.qty || ''; x.memo = x.memo || ''; x.url = x.url || '';
     });
     s.tasks.forEach(function (x) {
       x.done = !!x.done;
@@ -660,11 +660,14 @@
 
   /* ================= 렌더: 쇼핑 ================= */
   function shoppingItemHTML(it) {
+    const link = cleanCredUrl(it.url);
     return '<div class="row-card' + (it.done ? ' is-done' : '') + '">' +
       '<button type="button" class="check' + (it.done ? ' on' : '') + '" data-act="shop-toggle" data-id="' + esc(it.id) + '" aria-label="' + (it.done ? '구매 완료 취소' : '구매 완료') + ': ' + esc(it.name) + '"></button>' +
       '<div class="row-main" data-act="shop-edit" data-id="' + esc(it.id) + '" role="button" tabindex="0">' +
         '<div class="row-title">' + esc(it.name) + (it.qty ? ' <span class="qty">' + esc(it.qty) + '</span>' : '') + '</div>' +
         '<div class="row-sub">' + esc(it.category) + (it.memo ? ' · ' + esc(it.memo) : '') + '</div>' +
+        (link ? '<a class="shop-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(it.name + ' 링크 열기') + '">' +
+          '<span class="shop-link-url">' + esc(credUrlLabel(link)) + '</span><span class="shop-link-go">열기 ↗</span></a>' : '') +
       '</div>' +
       '<button type="button" class="icon-btn sm" data-act="shop-edit" data-id="' + esc(it.id) + '" aria-label="수정">✏️</button>' +
       '<button type="button" class="icon-btn sm" data-act="shop-del" data-id="' + esc(it.id) + '" aria-label="삭제">🗑️</button>' +
@@ -708,7 +711,7 @@
   function openShoppingSheet(item) {
     const isEdit = !!item;
     const it = item || {
-      name: '', category: (shopFilter !== '전체' ? shopFilter : SHOP_CATS[0]), qty: '', memo: ''
+      name: '', category: (shopFilter !== '전체' ? shopFilter : SHOP_CATS[0]), qty: '', memo: '', url: ''
     };
     const catOpts = SHOP_CATS.map(function (c) {
       return '<option' + (c === it.category ? ' selected' : '') + '>' + esc(c) + '</option>';
@@ -730,15 +733,20 @@
         field('품목명 *', '<input class="input" name="f_name" value="' + esc(it.name) + '" placeholder="예: 우유 1L" autocomplete="off">') +
         field('카테고리', '<select class="input" name="f_cat">' + catOpts + '</select>') +
         field('수량', '<input class="input" name="f_qty" value="' + esc(it.qty) + '" placeholder="예: 2개 / 1박스" autocomplete="off">') +
-        field('메모', '<textarea class="input" name="f_memo" rows="2" placeholder="예: 이마트, 도매상">' + esc(it.memo) + '</textarea>'),
+        field('메모', '<textarea class="input" name="f_memo" rows="2" placeholder="예: 이마트, 도매상">' + esc(it.memo) + '</textarea>') +
+        field('링크 (선택)', '<input class="input" name="f_url" value="' + esc(it.url || '') + '" placeholder="예: 쿠팡 상품 링크 https://…" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false">'),
       onSubmit: function (form) {
         const name = form.elements['f_name'].value.trim();
         if (!name) { formError(form, '품목명을 적어 주세요.'); return false; }
+        const rawUrl = form.elements['f_url'].value.trim();
+        const url = cleanCredUrl(rawUrl);
+        if (rawUrl && !url) { formError(form, '링크는 http:// 또는 https:// 주소로 적어 주세요.'); return false; }
         const data = {
           category: form.elements['f_cat'].value,
           name: name,
           qty: form.elements['f_qty'].value.trim(),
           memo: form.elements['f_memo'].value.trim(),
+          url: url,
           updated_at: nowISO()
         };
         if (isEdit) {
@@ -2222,6 +2230,7 @@
 
     /* 쇼핑 */
     document.getElementById('panel-shopping').addEventListener('click', function (e) {
+      if (e.target.closest('a[href]')) return;  /* 품목 링크 탭은 링크만 열고 수정 시트는 열지 않는다 */
       const el = e.target.closest('[data-act]');
       if (!el) return;
       const act = el.dataset.act;

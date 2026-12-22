@@ -11,10 +11,14 @@ create table if not exists public.cafe_ops_shopping (
   name       text not null,
   qty        text not null default '',
   memo       text not null default '',
+  url        text not null default '',
   done       boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- 기존 프로젝트에 이미 shopping 테이블이 있던 경우: 품목 링크(url) 컬럼 추가
+alter table public.cafe_ops_shopping add column if not exists url text not null default '';
 
 create table if not exists public.cafe_ops_tasks (
   id         text primary key,
