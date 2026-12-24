@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>커피사피엔스 가산 한라원앤원점 · QR 주문 (예시)</title>
+<meta name="theme-color" content="#1A287B">
+<link rel="icon" href="../favicon.svg">
+<style>
+  :root{
+    --navy:#1A287B; --navy-d:#121D5C; --cyan:#1B98D1; --cyan-l:#E8F5FC;
+    --bg:#F4F6FB; --card:#fff; --line:#E3E7F0; --text:#1B1F2A; --muted:#8A91A3;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,-apple-system,sans-serif}
+  body{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+  button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+
+  /* 헤더 */
+  header{position:sticky;top:0;z-index:30;background:linear-gradient(135deg,var(--navy),#2546B8 70%,var(--cyan));
+    color:#fff;padding:14px 18px 12px;padding-top:calc(14px + env(safe-area-inset-top))}
+  .hd-top{display:flex;align-items:center;gap:8px}
+  .hd-top .logo{font-weight:800;font-size:17px;letter-spacing:-.2px}
+  .hd-top .tag{margin-left:auto;font-size:11px;font-weight:700;background:rgba(255,255,255,.22);
+    padding:3px 8px;border-radius:999px}
+  .hd-sub{font-size:12.5px;opacity:.85;margin-top:3px}
+
+  .demo-note{margin:10px 12px 0;background:#FFF7E6;border:1px solid #FFE2A8;border-radius:12px;
+    padding:10px 12px;font-size:12.5px;line-height:1.5;color:#6B4E00}
+  .demo-note b{color:#5A4000}
+
+  /* 카테고리 */
+  nav.cats{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0 8px;
+    display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-left:12px;padding-right:12px}
+  nav.cats::-webkit-scrollbar{display:none}
+  nav.cats button{flex:0 0 auto;background:#fff;border:1px solid var(--line);border-radius:999px;
+    padding:9px 14px;font-size:13.5px;font-weight:600;color:#4A5266}
+  nav.cats button.on{background:var(--navy);border-color:var(--navy);color:#fff}
+
+  main{padding:0 12px}
+  section.cat{margin-top:14px;scroll-margin-top:62px}
+  section.cat h2{font-size:16px;margin:0 4px 8px;letter-spacing:-.2px}
+  section.cat h2 small{font-size:12px;color:var(--muted);font-weight:600;margin-left:5px}
+
+  .item{display:flex;gap:10px;align-items:stretch;background:var(--card);border:1px solid var(--line);
+    border-radius:14px;padding:13px 14px;margin-bottom:8px}
+  .item:active{background:#F8FAFF}
+  .item .txt{flex:1;min-width:0}
+  .item .nm{font-size:15px;font-weight:700;letter-spacing:-.2px}
+  .item .ds{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.45}
+  .item .pr{font-size:14px;font-weight:800;color:var(--navy);margin-top:5px}
+  .item .add{flex:0 0 auto;align-self:center;width:34px;height:34px;border-radius:11px;
+    background:var(--cyan-l);color:var(--cyan);font-size:22px;font-weight:700;line-height:1;
+    display:flex;align-items:center;justify-content:center}
+
+  /* 하단 장바구니 */
+  .cartbar{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+    background:linear-gradient(to top,rgba(244,246,251,1) 65%,rgba(244,246,251,0))}
+  .cartbar .in{display:flex;align-items:center;gap:10px;background:var(--navy);color:#fff;
+    border-radius:16px;padding:13px 16px;box-shadow:0 8px 24px rgba(26,40,123,.28)}
+  .cartbar .in.off{background:#B9C0D6;box-shadow:none}
+  .cartbar .cnt{font-size:12px;font-weight:700;background:rgba(255,255,255,.2);padding:3px 8px;border-radius:999px}
+  .cartbar .sum{font-size:15px;font-weight:800;margin-left:auto}
+  .cartbar .go{font-size:14px;font-weight:800}
+
+  /* 시트 */
+  .ov{position:fixed;inset:0;z-index:50;background:rgba(15,22,44,.5);display:none;align-items:flex-end}
+  .ov.on{display:flex}
+  .sheet{width:100%;max-height:88vh;overflow-y:auto;background:#fff;border-radius:20px 20px 0 0;
+    padding:18px 18px calc(18px + env(safe-area-inset-bottom));animation:up .18s ease-out}
+  @keyframes up{from{transform:translateY(30px);opacity:.6}to{transform:none;opacity:1}}
+  .sheet .grab{width:40px;height:4px;background:#D8DCE8;border-radius:99px;margin:0 auto 14px}
+  .sheet h3{margin:0;font-size:18px;letter-spacing:-.3px}
+  .sheet .sub{color:var(--muted);font-size:12.5px;margin-top:4px;line-height:1.45}
+  .lab{font-size:12.5px;font-weight:700;color:#5B6377;margin:16px 0 7px}
+  .seg{display:flex;gap:8px}
+  .seg button{flex:1;padding:12px 0;border-radius:12px;border:1.5px solid var(--line);font-weight:700;font-size:14px;color:#5B6377}
+  .seg button.on{border-color:var(--navy);background:var(--navy);color:#fff}
+  .seg button:disabled{opacity:.35;text-decoration:line-through}
+  .qty{display:flex;align-items:center;gap:14px;border:1.5px solid var(--line);border-radius:12px;padding:6px 10px;width:max-content}
+  .qty button{width:32px;height:32px;font-size:20px;font-weight:700;color:var(--navy)}
+  .qty span{min-width:20px;text-align:center;font-weight:800}
+  textarea,input[type=text],select{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px;
+    font-size:14px;font-family:inherit;background:#fff;color:var(--text)}
+  .big{width:100%;margin-top:18px;background:var(--navy);color:#fff;font-size:16px;font-weight:800;
+    padding:15px;border-radius:14px}
+  .big.alt{background:#fff;border:1.5px solid var(--navy);color:var(--navy);margin-top:8px}
+  .big:disabled{background:#B9C0D6}
+
+  /* 장바구니 */
+  .cline{display:flex;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}
+  .cline .t{flex:1;min-width:0;font-size:14px;font-weight:700}
+  .cline .t small{display:block;color:var(--muted);font-weight:600;font-size:12px;margin-top:2px}
+  .cline .p{font-size:13px;font-weight:800;color:var(--navy)}
+  .mini{display:flex;align-items:center;gap:8px}
+  .mini button{width:28px;height:28px;border-radius:9px;background:#EEF2FA;color:var(--navy);font-size:18px;font-weight:700}
+  .total{display:flex;justify-content:space-between;font-size:17px;font-weight:800;margin-top:14px}
+  .total em{font-style:normal;color:var(--navy)}
+
+  .done{white-space:pre-wrap;background:#F4F6FB;border:1px solid var(--line);border-radius:12px;
+    padding:13px;font-size:13px;line-height:1.55;margin-top:12px}
+  .fine{font-size:11.5px;color:var(--muted);line-height:1.5;margin-top:12px}
+</style>
+</head>
+<body>
+<header>
+  <div class="hd-top">
+    <span class="logo">커피사피엔스</span>
+    <span class="tag">QR 주문 · 예시</span>
+  </div>
+  <div class="hd-sub">가산 한라원앤원점 · 가산디지털2로 101 1층 119호</div>
+</header>
+
+<div class="demo-note">
+  <b>예시 페이지예요.</b> 네이버에 공개된 이 가게 메뉴판(79개)을 그대로 넣고 <b>패스오더 전용 1개만</b> 뺐어요.
+  배민 메뉴를 받으면 그대로 바꿔 끼울게요. ICE/HOT 말고 다른 옵션은 아직 없어요.
+</div>
+
+<nav class="cats" id="cats"></nav>
+<main id="menu"></main>
+
+<div class="cartbar">
+  <div class="in off" id="cartbar">
+    <span class="cnt" id="cartCount">0잔</span>
+    <span class="sum" id="cartSum">메뉴를 담아 주세요</span>
+    <span class="go" id="cartGo">주문서 보기</span>
+  </div>
+</div>
+
+<!-- 메뉴 옵션 시트 -->
+<div class="ov" id="itemOv">
+  <div class="sheet">
+    <div class="grab"></div>
+    <h3 id="iName"></h3>
+    <div class="sub" id="iDesc"></div>
+    <div class="lab">온도</div>
+    <div class="seg" id="iTemp">
+      <button data-t="ICE">🧊 ICE</button>
+      <button data-t="HOT">☕ HOT</button>
+    </div>
+    <div class="lab">수량</div>
+    <div class="qty">
+      <button id="iMinus">−</button><span id="iQty">1</span><button id="iPlus">+</button>
+    </div>
+    <button class="big" id="iAdd">담기</button>
+  </div>
+</div>
+
+<!-- 장바구니 시트 -->
+<div class="ov" id="cartOv">
+  <div class="sheet">
+    <div class="grab"></div>
+    <h3>주문서</h3>
+    <div class="sub">결제는 직원이 카드단말기를 가져가서 받아요.</div>
+    <div id="cartLines"></div>
+    <div class="total"><span>합계</span><em id="cartTotal">0원</em></div>
+
+    <div class="lab">매장에서 드실까요, 포장일까요?</div>
+    <div class="seg" id="cType">
+      <button data-v="매장" class="on">매장</button>
+      <button data-v="포장">포장</button>
+    </div>
+
+    <div id="tableWrap">
+      <div class="lab">자리 번호</div>
+      <select id="cTable">
+        <option value="">자리 번호 선택</option>
+        <option>1번 자리</option>
+        <option>2번 자리</option>
+        <option>3번 자리</option>
+        <option>4번 자리</option>
+        <option>5번 자리</option>
+        <option>6번 자리</option>
+      </select>
+    </div>
+
+    <div class="lab">요청할 게 있으면 적어 주세요</div>
+    <textarea id="cMemo" rows="2" placeholder="예: 아메리카노 연하게요"></textarea>
+
+    <button class="big" id="cSubmit">주문서 만들기</button>
+    <div class="fine">이 단계에서는 결제가 일어나지 않아요. 주문서를 만들면 문자로 보내는 버튼이 나와요.</div>
+  </div>
+</div>
+
+<!-- 주문 완료 시트 -->
+<div class="ov" id="doneOv">
+  <div class="sheet">
+    <div class="grab"></div>
+    <h3>주문서가 만들어졌어요</h3>
+    <div class="sub">아래 주문서를 문자로 보내면 매장에 접수돼요. (예시라 실제 접수는 안 돼요)</div>
+    <div class="done" id="dText"></div>
+    <a class="big" id="dSms" href="#" style="display:block;text-align:center;text-decoration:none">문자로 보내기</a>
+    <button class="big alt" id="dCopy">주문서 복사</button>
+    <button class="big alt" id="dClose">닫기</button>
+  </div>
+</div>
+
+<script>
+/* ===== 메뉴: 네이버 플레이스 공개 메뉴판 (2026-12-24 확인, 최근 업데이트 26.01.01) =====
+   패스오더 전용 100원 아메리카노 1개는 뺐다. */
+const STORE_PHONE = "821053701115";   // 예시에서는 대표님 휴대폰으로 보냄. 실제 매장 번호로 바꾸면 됨.
+const MENU = [
+ {cat:"커피", items:[
+  ["아메리카노","A원두 : 부드러운 산미 / B원두 : 고소한",2000],
+  ["아메리카노 디카페인","디카페인 아메리카노",2000],
+  ["헤이즐아메리카노","헤이즐럿 아메리카노",2500],
+  ["꿀아메리카노","꿀이 첨가된 아메리카노",2000],
+  ["카페라떼","",3300],
+  ["카푸치노","디카페인 변경 가능",4300],
+  ["바닐라라떼","",3800],
+  ["헤이즐라떼","",3800],
+  ["카페모카","",3800],
+  ["캬라멜 마끼야또","디카페인 변경 가능",3800],
+  ["꿀라떼","",3800],
+  ["토피넛라떼","",3800],
+  ["초코라떼","",3800],
+  ["그린티라떼","",3800],
+  ["오트라떼","건강한 오트밀 라떼",4000],
+  ["옛다커피","옛날 다방커피 스무디",4000],
+ ]},
+ {cat:"크림라떼·시그니처", items:[
+  ["솔트크림라떼","사피엔스 대표 시그니처, 라떼 위 수제 단짠단짠 생크림 풍덩",4800],
+  ["로투스 크림라떼","로투스 액상+분태 라떼와 수제 생크림이 올라간 시그니처",4800],
+  ["피스차피오 크림라떼","라떼 위 수제 피스타치오 생크림",4800],
+  ["단호박 크림라떼","단호박 라떼 위 수제 생크림",4800],
+  ["햄프씨드 크림샷 라떼","라떼 위 수제 햄프씨드 고소 달달 생크림",4300],
+  ["연딸 라떼","수제 딸기청과 수제 연유베이스, 딸기크런치가 톡톡 씹히는 라떼",5300],
+  ["말차넛 라떼","말차와 토피넛 커피의 조합",4800],
+  ["초코넛라떼","토피넛과 초코의 조합",4800],
+  ["햄프씨드 라떼","세계 6대 슈퍼푸드 햄프씨드와 우유의 조화",3500],
+  ["그냥 딸기라떼","수제 딸기청으로 제조한 딸기라떼",4800],
+ ]},
+ {cat:"라떼·밀크티", items:[
+  ["피스타치오 라떼","피스타치오향이 일품인 부드러운 라떼",4000],
+  ["단호박 라떼","든든하고 고소한 단호박 라떼",4000],
+  ["꿀밤라떼","국내산 벌꿀과 밤의 조화로운 라떼",4000],
+  ["꿀고구마라떼","국내산 벌꿀과 고구마의 조화로운 라떼",4000],
+  ["얼그레이 밀크티","",4000],
+  ["타로 밀크티","",4000],
+  ["꿀미숫가루","달달하고 고소한 든든한 미숫가루",3800],
+  ["아샷추","아이스티 + 1샷",3500],
+  ["아이스티","",3000],
+  ["킹아이스티","1리터 대용량 아이스티",4300],
+  ["킹아샷추","1리터 대용량 아이스티 + 2샷",4800],
+ ]},
+ {cat:"주스·스무디·쉐이크", items:[
+  ["땡모반 100% 수박주스","여름 대표 메뉴, 100% 수박주스",4800],
+  ["해장 꿀 토마토주스","국내산 벌꿀이 함유된 신선 토마토 주스",4800],
+  ["아보카도 바나나 우유","100% 아보카도와 바나나를 갈아만든 우유",4800],
+  ["블루베리 바나나 우유","100% 블루베리와 바나나를 갈아만든 우유",4800],
+  ["리얼 딸기바나나 우유","100% 딸기와 바나나를 갈아만든 우유",4800],
+  ["플레인 요거트 스무디","",4300],
+  ["블루베리 요거트 스무디","블루베리잼과 요거트 스무디",4300],
+  ["딸기 요거트 스무디","딸기잼과 요거트 스무디",4300],
+  ["망고 요거트 스무디","망고잼과 요거트의 조화로운 스무디",4300],
+  ["피스타치오 스무디","피스타치오와 은은한 밀크향의 스무디",4000],
+  ["바닐라쉐이크","바닐라아이스크림을 직접 갈아만든 쉐이크",4000],
+  ["로투스 쉐이크","로투스 과자와 바닐라아이스크림을 직접 갈아만든 쉐이크",5300],
+  ["쿠앤크쉐이크","쿠앤크와 바닐라아이스크림을 직접 갈아 만든 쉐이크",5300],
+  ["스페인&납작복숭아주스","스페인 스타일의 복숭아 주스",4800],
+  ["황도망고주스","황도와 망고의 조화",4800],
+  ["오렌지 자몽주스","100% 착즙 오렌지주스와 수제 자몽청의 조화",4800],
+ ]},
+ {cat:"에이드", items:[
+  ["박카사에이드","박카스+사이다",4000],
+  ["블루 레몬에이드","",4000],
+  ["자몽에이드","",4000],
+  ["화이트뱅쇼 에이드","노알콜 샤인머스켓 뱅쇼+시나몬+레드애플",4800],
+  ["플럼에이드","달달한 자두의 상큼함과 톡쏘는 탄산",4000],
+  ["유자에이드","달콤한 유자와 톡쏘는 탄산",4000],
+  ["청귤 에이드","상큼한 청귤청이 그대로 담긴 에이드",4500],
+  ["체리콕","직접 제조한 체리베이스와 콜라",4000],
+  ["체리파워자이져","직접 제조한 체리베이스와 벡셀 에너지드링크",4000],
+ ]},
+ {cat:"티", items:[
+  ["플럼애플티","사과와 자두향의 달달한 인기 메뉴",4000],
+  ["얼그레이 피치티","얼그레이와 피치향의 조화",4000],
+  ["허니자몽 블랙티","수제 자몽청과 얼그레이의 조화",4800],
+  ["유자캐모마일티","유자와 캐모마일의 조화",4000],
+  ["유자민트레몬티","유자와 시원한 민트향의 조화",4000],
+  ["유자베리티","유자청과 히비스커스를 블렌딩한 티",4000],
+  ["청귤티","상큼 달달한 청귤티",4000],
+  ["배도라지차","겨울에만 만나는 기관지에 좋은 배도라지차",4000],
+  ["화이트뱅쇼티","노알콜 샤인머스켓 뱅쇼티",4000],
+  ["오미자 캐모마일티","오미자 + 캐모마일",4000],
+  ["레드애플티","상큼한 레드애플향",3500],
+  ["사피톡스(디톡스)티","디톡스 효과가 좋은 티",3500],
+  ["캐모마일티","정신을 안정시키는 허브향",3500],
+  ["얼그레이티","",3500],
+  ["페퍼민트티","시원한 페퍼향",3500],
+  ["초콜릿 루이보스티","카페인 함량이 적은 루이보스티",3500],
+ ]},
+];
+const ICE_ONLY = new Set(["주스·스무디·쉐이크","에이드"]);
+const won = n => n.toLocaleString("ko-KR") + "원";
+const itemId = (cat, name) => cat + "|" + name;
+
+let cart = [];   // {id, cat, name, price, temp, qty}
+let cur = null;  // 시트에서 고르는 중인 항목
+
+/* ---------- 메뉴 그리기 ---------- */
+const catsEl = document.getElementById("cats");
+const menuEl = document.getElementById("menu");
+MENU.forEach((c, ci) => {
+  const b = document.createElement("button");
+  b.textContent = c.cat;
+  b.dataset.cat = c.cat;
+  b.onclick = () => document.getElementById(c.cat).scrollIntoView({behavior:"smooth", block:"start"});
+  catsEl.appendChild(b);
+
+  const sec = document.createElement("section");
+  sec.className = "cat"; sec.id = c.cat;
+  sec.innerHTML = `<h2>${c.cat}<small>${c.items.length}개</small></h2>`;
+  c.items.forEach(([name, desc, price]) => {
+    const el = document.createElement("div");
+    el.className = "item";
+    el.innerHTML = `<div class="txt"><div class="nm">${name}</div>
+      ${desc ? `<div class="ds">${desc}</div>` : ""}
+      <div class="pr">${won(price)}</div></div>
+      <button class="add" aria-label="${name} 담기">+</button>`;
+    el.onclick = () => openItem(c.cat, name, desc, price);
+    sec.appendChild(el);
+  });
+  menuEl.appendChild(sec);
+});
+
+/* 카테고리 하이라이트 */
+const spy = new IntersectionObserver(es => {
+  es.forEach(e => {
+    if (e.isIntersecting) {
+      document.querySelectorAll("nav.cats button").forEach(b => b.classList.toggle("on", b.dataset.cat === e.target.id));
+    }
+  });
+}, {rootMargin:"-90px 0px -70% 0px"});
+document.querySelectorAll("section.cat").forEach(s => spy.observe(s));
+
+/* ---------- 옵션 시트 ---------- */
+const itemOv = document.getElementById("itemOv");
+let iTempVal = "ICE", iQtyVal = 1;
+
+function openItem(cat, name, desc, price){
+  cur = {cat, name, price};
+  iTempVal = "ICE"; iQtyVal = 1;
+  document.getElementById("iName").textContent = name;
+  document.getElementById("iDesc").textContent = desc || "";
+  const iceOnly = ICE_ONLY.has(cat);
+  const ice = document.querySelector('#iTemp [data-t="ICE"]');
+  const hot = document.querySelector('#iTemp [data-t="HOT"]');
+  ice.disabled = false; hot.disabled = iceOnly;
+  ice.classList.add("on"); hot.classList.remove("on");
+  refreshItemBtn();
+  itemOv.classList.add("on");
+}
+document.querySelectorAll("#iTemp button").forEach(b => b.onclick = () => {
+  if (b.disabled) return;
+  iTempVal = b.dataset.t;
+  document.querySelectorAll("#iTemp button").forEach(x => x.classList.toggle("on", x === b));
+  refreshItemBtn();
+});
+document.getElementById("iMinus").onclick = () => { if (iQtyVal > 1) { iQtyVal--; refreshItemBtn(); } };
+document.getElementById("iPlus").onclick = () => { iQtyVal++; refreshItemBtn(); };
+function refreshItemBtn(){
+  document.getElementById("iQty").textContent = iQtyVal;
+  document.getElementById("iAdd").textContent = `담기 · ${won(cur.price * iQtyVal)}`;
+}
+document.getElementById("iAdd").onclick = () => {
+  const id = itemId(cur.cat, cur.name) + "|" + iTempVal;
+  const found = cart.find(x => x.id === id);
+  if (found) found.qty += iQtyVal;
+  else cart.push({id, cat:cur.cat, name:cur.name, price:cur.price, temp:iTempVal, qty:iQtyVal});
+  itemOv.classList.remove("on");
+  renderCartbar();
+};
+
+/* ---------- 장바구니 바 ---------- */
+function cartCount(){ return cart.reduce((s,x)=>s+x.qty,0); }
+function cartTotal(){ return cart.reduce((s,x)=>s+x.price*x.qty,0); }
+function renderCartbar(){
+  const n = cartCount();
+  const bar = document.getElementById("cartbar");
+  document.getElementById("cartCount").textContent = n + "잔";
+  document.getElementById("cartSum").textContent = n ? won(cartTotal()) : "메뉴를 담아 주세요";
+  document.getElementById("cartGo").textContent = n ? "주문서 보기" : "";
+  bar.classList.toggle("off", n === 0);
+}
+document.getElementById("cartbar").onclick = () => { if (cartCount()) openCart(); };
+
+/* ---------- 장바구니 시트 ---------- */
+const cartOv = document.getElementById("cartOv");
+let cTypeVal = "매장";
+
+function openCart(){
+  renderCart();
+  cartOv.classList.add("on");
+}
+function renderCart(){
+  const box = document.getElementById("cartLines");
+  box.innerHTML = cart.length ? "" : `<div class="sub" style="padding:20px 0">담은 메뉴가 없어요.</div>`;
+  cart.forEach(x => {
+    const row = document.createElement("div");
+    row.className = "cline";
+    row.innerHTML = `<div class="t">${x.name}<small>${x.temp} · ${won(x.price)}</small></div>
+      <div class="mini"><button aria-label="빼기">−</button><span>${x.qty}</span><button aria-label="더하기">+</button></div>
+      <div class="p">${won(x.price*x.qty)}</div>`;
+    const [minus, plus] = row.querySelectorAll(".mini button");
+    minus.onclick = () => { x.qty--; if (x.qty <= 0) cart = cart.filter(y => y !== x); syncCart(); };
+    plus.onclick = () => { x.qty++; syncCart(); };
+    box.appendChild(row);
+  });
+  document.getElementById("cartTotal").textContent = won(cartTotal());
+  document.getElementById("cSubmit").disabled = cartCount() === 0;
+}
+function syncCart(){ renderCart(); renderCartbar(); }
+
+document.querySelectorAll("#cType button").forEach(b => b.onclick = () => {
+  cTypeVal = b.dataset.v;
+  document.querySelectorAll("#cType button").forEach(x => x.classList.toggle("on", x === b));
+  document.getElementById("tableWrap").style.display = cTypeVal === "매장" ? "" : "none";
+});
+
+/* 모든 시트 바깥을 누르면 닫기 */
+document.querySelectorAll(".ov").forEach(ov => ov.addEventListener("click", e => { if (e.target === ov) ov.classList.remove("on"); }));
+
+/* ---------- 주문서 ---------- */
+let orderText = "";
+document.getElementById("cSubmit").onclick = () => {
+  const lines = cart.map(x => `- ${x.name} (${x.temp}) ${x.qty}잔 = ${won(x.price*x.qty)}`);
+  const table = cTypeVal === "매장" ? (document.getElementById("cTable").value || "자리 미선택") : "포장";
+  const memo = document.getElementById("cMemo").value.trim();
+  orderText = `[커피사피엔스 가산 한라원앤원점 주문]\n${cTypeVal}${cTypeVal === "매장" ? " · " + table : ""}\n\n`
+    + lines.join("\n") + `\n\n합계 ${won(cartTotal())}`
+    + (memo ? `\n요청: ${memo}` : "")
+    + `\n결제는 카드단말기로 받을게요.`;
+  document.getElementById("dText").textContent = orderText;
+
+  // 아이폰/안드로이드 문자 앱에 주문서를 미리 채워 넣는다.
+  const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const sep = isIOS ? "&body=" : "?body=";
+  document.getElementById("dSms").href = `sms:+${STORE_PHONE}${sep}${encodeURIComponent(orderText)}`;
+
+  cartOv.classList.remove("on");
+  document.getElementById("doneOv").classList.add("on");
+};
+document.getElementById("dCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText(orderText); document.getElementById("dCopy").textContent = "복사됐어요 ✓"; }
+  catch(e){ document.getElementById("dCopy").textContent = "복사가 안 됐어요 — 길게 눌러 복사해 주세요"; }
+  setTimeout(()=>document.getElementById("dCopy").textContent = "주문서 복사", 1600);
+};
+document.getElementById("dClose").onclick = () => {
+  document.getElementById("doneOv").classList.remove("on");
+  cart = []; cTypeVal = "매장";
+  document.querySelectorAll("#cType button").forEach(x => x.classList.toggle("on", x.dataset.v === "매장"));
+  document.getElementById("tableWrap").style.display = "";
+  document.getElementById("cMemo").value = "";
+  renderCartbar();
+};
+
+renderCartbar();
+</script>
+</body>
+</html>
