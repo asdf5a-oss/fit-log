@@ -106,6 +106,8 @@
   .seg button.on{border-color:var(--navy);background:var(--navy);color:#fff;
     box-shadow:0 4px 12px rgba(26,40,123,.2)}
   .seg button:disabled{opacity:.35;text-decoration:line-through}
+  .seg.bean button{height:auto;padding:10px 0;line-height:1.25;font-size:14px}
+  .seg.bean button small{display:block;font-size:11px;font-weight:600;opacity:.8;margin-top:2px}
   .qty{display:flex;align-items:center;gap:14px;border:1.5px solid var(--line);border-radius:13px;padding:6px 10px;width:max-content}
   .qty button{width:34px;height:34px;font-size:20px;font-weight:700;color:var(--navy)}
   .qty span{min-width:20px;text-align:center;font-weight:800}
@@ -189,6 +191,13 @@
     <div class="seg" id="iTemp">
       <button data-t="ICE">🧊 ICE</button>
       <button data-t="HOT">☕ HOT</button>
+    </div>
+    <div id="iBeanWrap">
+      <div class="lab">원두 선택</div>
+      <div class="seg bean" id="iBean">
+        <button type="button" data-b="A원두" class="on">A원두<small>부드러운 산미</small></button>
+        <button type="button" data-b="B원두">B원두<small>고소한</small></button>
+      </div>
     </div>
     <div class="lab">수량</div>
     <div class="qty">
@@ -344,6 +353,7 @@ const MENU = [
  ]},
 ];
 const ICE_ONLY = new Set(["주스·스무디·쉐이크","에이드"]);
+const BEAN_CATS = new Set(["커피"]);   // 커피 메뉴는 원두(A원두 부드러운 산미 / B원두 고소한) 선택
 const won = n => n.toLocaleString("ko-KR") + "원";
 const itemId = (cat, name) => cat + "|" + name;
 
@@ -388,13 +398,16 @@ document.querySelectorAll("section.cat").forEach(s => spy.observe(s));
 
 /* ---------- 옵션 시트 ---------- */
 const itemOv = document.getElementById("itemOv");
-let iTempVal = "ICE", iQtyVal = 1;
+let iTempVal = "ICE", iQtyVal = 1, iBeanVal = "A원두";
 
 function openItem(cat, name, desc, price){
   cur = {cat, name, price};
-  iTempVal = "ICE"; iQtyVal = 1;
+  iTempVal = "ICE"; iQtyVal = 1; iBeanVal = "A원두";
   document.getElementById("iName").textContent = name;
   document.getElementById("iDesc").textContent = desc || "";
+  const hasBean = BEAN_CATS.has(cat);
+  document.getElementById("iBeanWrap").style.display = hasBean ? "" : "none";
+  if (hasBean) document.querySelectorAll("#iBean button").forEach(x => x.classList.toggle("on", x.dataset.b === "A원두"));
   const iceOnly = ICE_ONLY.has(cat);
   const ice = document.querySelector('#iTemp [data-t="ICE"]');
   const hot = document.querySelector('#iTemp [data-t="HOT"]');
@@ -403,6 +416,10 @@ function openItem(cat, name, desc, price){
   refreshItemBtn();
   itemOv.classList.add("on");
 }
+document.querySelectorAll("#iBean button").forEach(b => b.onclick = () => {
+  iBeanVal = b.dataset.b;
+  document.querySelectorAll("#iBean button").forEach(x => x.classList.toggle("on", x === b));
+});
 document.querySelectorAll("#iTemp button").forEach(b => b.onclick = () => {
   if (b.disabled) return;
   iTempVal = b.dataset.t;
@@ -416,10 +433,11 @@ function refreshItemBtn(){
   document.getElementById("iAdd").textContent = `담기 · ${won(cur.price * iQtyVal)}`;
 }
 document.getElementById("iAdd").onclick = () => {
-  const id = itemId(cur.cat, cur.name) + "|" + iTempVal;
+  const bean = BEAN_CATS.has(cur.cat) ? iBeanVal : "";
+  const id = itemId(cur.cat, cur.name) + "|" + iTempVal + "|" + bean;
   const found = cart.find(x => x.id === id);
   if (found) found.qty += iQtyVal;
-  else cart.push({id, cat:cur.cat, name:cur.name, price:cur.price, temp:iTempVal, qty:iQtyVal});
+  else cart.push({id, cat:cur.cat, name:cur.name, price:cur.price, temp:iTempVal, bean, qty:iQtyVal});
   itemOv.classList.remove("on");
   renderCartbar();
 };
@@ -452,7 +470,7 @@ function renderCart(){
   cart.forEach(x => {
     const row = document.createElement("div");
     row.className = "cline";
-    row.innerHTML = `<div class="t">${x.name}<small>${x.temp} · ${won(x.price)}</small></div>
+    row.innerHTML = `<div class="t">${x.name}<small>${x.temp}${x.bean ? " · " + x.bean : ""} · ${won(x.price)}</small></div>
       <div class="mini"><button aria-label="빼기">−</button><span>${x.qty}</span><button aria-label="더하기">+</button></div>
       <div class="p">${won(x.price*x.qty)}</div>`;
     const [minus, plus] = row.querySelectorAll(".mini button");
@@ -510,7 +528,7 @@ document.getElementById("cSubmit").onclick = async () => {
   }
   errEl.style.display = "none";
 
-  const lines = cart.map(x => `- ${x.name} (${x.temp}) ${x.qty}잔 = ${won(x.price*x.qty)}`);
+  const lines = cart.map(x => `- ${x.name} (${x.temp}${x.bean ? " · " + x.bean : ""}) ${x.qty}잔 = ${won(x.price*x.qty)}`);
   orderText = `[커피사피엔스 가산 한라원앤원점 주문]\n배달 주소: ${addr}\n전화: ${phone}\n\n`
     + lines.join("\n") + `\n\n합계 ${won(cartTotal())}`
     + (memo ? `\n요청: ${memo}` : "")
@@ -526,7 +544,7 @@ document.getElementById("cSubmit").onclick = async () => {
     id: "qr-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
     order_no: orderNo,
     status: "pending",
-    items: cart.map(x => ({ name: x.name, temp: x.temp, qty: x.qty, unit_price: x.price, line_total: x.price * x.qty, summary: "" })),
+    items: cart.map(x => ({ name: x.name, temp: x.temp, bean: x.bean || "", qty: x.qty, unit_price: x.price, line_total: x.price * x.qty, summary: "" })),
     total: cartTotal(),
     building: "QR 배달",
     floor: "",

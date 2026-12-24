@@ -189,7 +189,7 @@ function apply(orders){
 function cardHtml(o){
   const idx = stepIdx(o.status), st = stepOf(o.status);
   const items = (o.items || []).map(it =>
-    `<li><span class="nm">${esc(it.name)}</span><em class="tmp">${esc(it.temp||"")}</em>` +
+    `<li><span class="nm">${esc(it.name)}</span><em class="tmp">${esc(it.temp||"")}${it.bean ? " · " + esc(it.bean) : ""}</em>` +
     `<span class="q">× ${Number(it.qty||0)}</span><span class="amt">${won(it.line_total)}</span></li>`).join("");
   const pay = o.payment_method === "transfer" ? "🏦 계좌이체 (입금 확인)" : "💳 카드결제 (단말기 준비 요청)";
   const digits = String(o.phone||"").replace(/[^0-9+]/g,"");
