@@ -356,10 +356,18 @@ const MENU = [
  ]},
 ];
 const ICE_ONLY = new Set(["주스·스무디·쉐이크","에이드"]);
-// 원두 선택: 커피가 들어간 메뉴 (커피 전체 + 크림라떼·시그니처 + 라떼·밀크티 중 커피 음료)
-const BEAN_CATS = new Set(["커피", "크림라떼·시그니처", "라떼·밀크티"]);
-const NO_BEAN = new Set(["그린티라떼", "초코라떼", "그냥 딸기라떼", "연딸 라떼", "얼그레이 밀크티", "타로 밀크티", "꿀미숫가루", "아이스티", "킹아이스티"]);
-const hasBeanOption = (cat, name) => BEAN_CATS.has(cat) && !NO_BEAN.has(name);
+// 원두 선택: 실제로 에스프레소 샷이 들어가는 커피 음료만 허용
+const BEAN_ITEMS = new Set([
+  // 커피
+  "아메리카노", "헤이즐아메리카노", "꿀아메리카노",
+  "카페라떼", "카푸치노", "바닐라라떼", "헤이즐라떼",
+  "카페모카", "캬라멜 마끼야또", "꿀라떼", "토피넛라떼", "오트라떼",
+  // 크림라떼·시그니처 (에스프레소 포함)
+  "솔트크림라떼", "로투스 크림라떼", "피스차피오 크림라떼", "햄프씨드 크림샷 라떼", "말차넛 라떼",
+  // 라떼·밀크티 중 샷 추가 메뉴
+  "아샷추", "킹아샷추",
+]);
+const hasBeanOption = (cat, name) => BEAN_ITEMS.has(name);
 const won = n => n.toLocaleString("ko-KR") + "원";
 const itemId = (cat, name) => cat + "|" + name;
 
