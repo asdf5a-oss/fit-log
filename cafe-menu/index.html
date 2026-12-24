@@ -196,10 +196,10 @@
     <div id="iBeanWrap">
       <div class="lab">원두 선택</div>
       <div class="seg bean" id="iBean">
-        <button type="button" data-b="A원두" class="on">A원두<small>부드러운 산미</small></button>
-        <button type="button" data-b="B원두">B원두<small>진하고 고소한</small></button>
-        <button type="button" data-b="C원두">C원두<small>오늘의 원두</small></button>
-        <button type="button" data-b="D원두">D원두<small>디카페인</small></button>
+        <button type="button" data-b="A원두" data-add="0" class="on">A원두<small>부드러운 산미</small></button>
+        <button type="button" data-b="B원두" data-add="0">B원두<small>진하고 고소한</small></button>
+        <button type="button" data-b="C원두" data-add="500">C원두<small>오늘의 원두 · +500원</small></button>
+        <button type="button" data-b="D원두" data-add="500">D원두<small>디카페인 · +500원</small></button>
       </div>
     </div>
     <div class="lab">수량</div>
@@ -356,7 +356,10 @@ const MENU = [
  ]},
 ];
 const ICE_ONLY = new Set(["주스·스무디·쉐이크","에이드"]);
-const BEAN_CATS = new Set(["커피"]);   // 커피 메뉴는 원두(A원두 부드러운 산미 / B원두 고소한) 선택
+// 원두 선택: 커피가 들어간 메뉴 (커피 전체 + 크림라떼·시그니처 + 라떼·밀크티 중 커피 음료)
+const BEAN_CATS = new Set(["커피", "크림라떼·시그니처", "라떼·밀크티"]);
+const NO_BEAN = new Set(["그린티라떼", "초코라떼", "그냥 딸기라떼", "연딸 라떼", "얼그레이 밀크티", "타로 밀크티", "꿀미숫가루", "아이스티", "킹아이스티"]);
+const hasBeanOption = (cat, name) => BEAN_CATS.has(cat) && !NO_BEAN.has(name);
 const won = n => n.toLocaleString("ko-KR") + "원";
 const itemId = (cat, name) => cat + "|" + name;
 
@@ -401,14 +404,14 @@ document.querySelectorAll("section.cat").forEach(s => spy.observe(s));
 
 /* ---------- 옵션 시트 ---------- */
 const itemOv = document.getElementById("itemOv");
-let iTempVal = "ICE", iQtyVal = 1, iBeanVal = "A원두";
+let iTempVal = "ICE", iQtyVal = 1, iBeanVal = "A원두", iBeanAdd = 0;
 
 function openItem(cat, name, desc, price){
   cur = {cat, name, price};
-  iTempVal = "ICE"; iQtyVal = 1; iBeanVal = "A원두";
+  iTempVal = "ICE"; iQtyVal = 1; iBeanVal = "A원두"; iBeanAdd = 0;
   document.getElementById("iName").textContent = name;
   document.getElementById("iDesc").textContent = desc || "";
-  const hasBean = BEAN_CATS.has(cat);
+  const hasBean = hasBeanOption(cat, name);
   document.getElementById("iBeanWrap").style.display = hasBean ? "" : "none";
   if (hasBean) document.querySelectorAll("#iBean button").forEach(x => x.classList.toggle("on", x.dataset.b === "A원두"));
   const iceOnly = ICE_ONLY.has(cat);
@@ -421,7 +424,9 @@ function openItem(cat, name, desc, price){
 }
 document.querySelectorAll("#iBean button").forEach(b => b.onclick = () => {
   iBeanVal = b.dataset.b;
+  iBeanAdd = Number(b.dataset.add || 0);
   document.querySelectorAll("#iBean button").forEach(x => x.classList.toggle("on", x === b));
+  refreshItemBtn();
 });
 document.querySelectorAll("#iTemp button").forEach(b => b.onclick = () => {
   if (b.disabled) return;
@@ -433,14 +438,16 @@ document.getElementById("iMinus").onclick = () => { if (iQtyVal > 1) { iQtyVal--
 document.getElementById("iPlus").onclick = () => { iQtyVal++; refreshItemBtn(); };
 function refreshItemBtn(){
   document.getElementById("iQty").textContent = iQtyVal;
-  document.getElementById("iAdd").textContent = `담기 · ${won(cur.price * iQtyVal)}`;
+  document.getElementById("iAdd").textContent = `담기 · ${won((cur.price + iBeanAdd) * iQtyVal)}`;
 }
 document.getElementById("iAdd").onclick = () => {
-  const bean = BEAN_CATS.has(cur.cat) ? iBeanVal : "";
+  const hasBean = hasBeanOption(cur.cat, cur.name);
+  const bean = hasBean ? iBeanVal : "";
+  const unit = cur.price + (hasBean ? iBeanAdd : 0);
   const id = itemId(cur.cat, cur.name) + "|" + iTempVal + "|" + bean;
   const found = cart.find(x => x.id === id);
   if (found) found.qty += iQtyVal;
-  else cart.push({id, cat:cur.cat, name:cur.name, price:cur.price, temp:iTempVal, bean, qty:iQtyVal});
+  else cart.push({id, cat:cur.cat, name:cur.name, price:unit, temp:iTempVal, bean, qty:iQtyVal});
   itemOv.classList.remove("on");
   renderCartbar();
 };
