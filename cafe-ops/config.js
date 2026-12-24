@@ -9,5 +9,7 @@
  */
 window.CAFE_OPS_CONFIG = {
   supabaseUrl: "https://dcueibsilkkotqfkdepc.supabase.co",
-  supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRjdWVpYnNpbGtrb3RxZmtkZXBjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3OTAzNzksImV4cCI6MjExMzM2NjM3OX0.M66_UUzcWmQAenbg8Qjg6MnlV2gjnzPwgg9eYmZ4oyU"
+  supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRjdWVpYnNpbGtrb3RxZmtkZXBjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3OTAzNzksImV4cCI6MjExMzM2NjM3OX0.M66_UUzcWmQAenbg8Qjg6MnlV2gjnzPwgg9eYmZ4oyU",
+  /* Web Push(VAPID) 공개 키 — 사설 키는 Supabase Edge Function secret(VAPID_PRIVATE_KEY)에만 있다. */
+  vapidPublicKey: "BC-syW4pmv0g9CyzWzMKpdnV4gcZgrxEfYBKBKWGl-hPFNZTXZGmGFqe3rmOTQW0LqtOKIxOAFjJ5oZ18YhVPoA"
 };

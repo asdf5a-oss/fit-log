@@ -72,6 +72,16 @@ create table if not exists public.cafe_ops_meta (
   updated_at timestamptz not null default now()
 );
 
+-- 1-b) 폰 푸시(Web Push) 구독 — 앱의 🔔 알림 켜기를 누른 기기마다 한 행 (endpoint가 기본 키)
+create table if not exists public.cafe_ops_push_subs (
+  endpoint   text primary key,
+  p256dh     text not null,
+  auth       text not null,
+  user_agent text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 -- 2) updated_at 자동 갱신 -----------------------------------------------------
 create or replace function public.cafe_ops_touch()
 returns trigger
@@ -88,7 +98,7 @@ declare
   t text;
 begin
   foreach t in array array[
-    'cafe_ops_shopping', 'cafe_ops_tasks', 'cafe_ops_info', 'cafe_ops_creds', 'cafe_ops_meta'
+    'cafe_ops_shopping', 'cafe_ops_tasks', 'cafe_ops_info', 'cafe_ops_creds', 'cafe_ops_meta', 'cafe_ops_push_subs'
   ] loop
     execute 'drop trigger if exists ' || quote_ident('trg_' || t || '_touch') || ' on public.' || quote_ident(t);
     execute 'create trigger ' || quote_ident('trg_' || t || '_touch')
@@ -107,7 +117,7 @@ declare
   t text;
 begin
   foreach t in array array[
-    'cafe_ops_shopping', 'cafe_ops_tasks', 'cafe_ops_info', 'cafe_ops_creds', 'cafe_ops_meta'
+    'cafe_ops_shopping', 'cafe_ops_tasks', 'cafe_ops_info', 'cafe_ops_creds', 'cafe_ops_meta', 'cafe_ops_push_subs'
   ] loop
     execute 'alter table public.' || quote_ident(t) || ' enable row level security';
     execute 'drop policy if exists "cafe_ops_all_anon" on public.' || quote_ident(t);
@@ -117,6 +127,9 @@ begin
   end loop;
 end;
 $$;
+
+-- 푸시 발송 Edge Function(cafe-ops-push)은 service_role 로 구독을 읽고 만료 구독(404/410)을 지운다.
+grant select, insert, update, delete on public.cafe_ops_push_subs to service_role;
 
 -- 4) Realtime 구독 활성화 -----------------------------------------------------
 -- 앱은 postgres_changes 구독으로 바뀐 내용을 즉시 받아오고,

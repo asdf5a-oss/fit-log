@@ -8,6 +8,7 @@
   const LS_SB_URL = 'cafeops_sb_url';
   const LS_SB_KEY = 'cafeops_sb_key';
   const LS_SB_OFF = 'cafeops_sb_off';
+  const LS_PUSH_ON = 'cafeops_push_on';
   /* 대표자 전용 2차 잠금 비밀번호 해시 (sha256('cafeops:v1:' + 비밀번호)) — 소스에 원문을 두지 않는다 */
   const OWNER_HASH = '59fa21d57b82ef7bdade1c3fe4401ad49f500f9e5683539bfa2ce91c07ee7acd';
 
@@ -47,6 +48,9 @@
     ws: null, hb: null, poll: null, retry: null, ref: 1, gen: 0,
     lastSync: 0, lastPullTry: 0, lastError: ''
   };
+
+  /* 폰 알림(Web Push) 상태 */
+  const push = { supported: false, on: false, sub: null, busy: false, reg: null };
 
   /* ================= 작은 도구들 ================= */
   const $ = function (s) { return document.querySelector(s); };
@@ -2145,6 +2149,15 @@
             '<p class="hint">Supabase SQL Editor에서 <b>supabase-setup.sql</b>을 한 번 실행한 뒤 URL과 anon key를 넣으면, 두 사람 폰이 같은 DB를 실시간으로 씁니다. <b>config.js</b>에 넣어 두면 링크를 여는 모든 기기가 입력 없이 바로 연결돼요.</p>' +
           '</div>' +
           '<div class="set-block">' +
+            '<h4>폰 알림 (새 항목 푸시)</h4>' +
+            '<p class="set-state" id="setPushState"></p>' +
+            '<div class="btn-row">' +
+              '<button type="button" class="btn primary" id="pushToggleBtn">알림 켜기</button>' +
+              '<button type="button" class="btn ghost" id="pushGuideBtn">켜는 방법</button>' +
+            '</div>' +
+            '<p class="hint">사야 할 물품·매장 업무·매장 정보·아이디·비번에 <b>새 항목이 추가될 때</b> 이 폰으로 알림이 와요. 아이디·비밀번호 값은 알림에 나오지 않아요(사이트 이름만). 아이폰은 홈 화면에 추가한 앱에서만 켤 수 있어요.</p>' +
+          '</div>' +
+          '<div class="set-block">' +
             '<h4>안내</h4>' +
             '<p class="hint">· 앱을 열면 바로 들어가요. 대표자 전용 탭(🏪 매장 정보, 🔑 아이디·비번, 🔒 대표자 업무, 📄 계약서)은 대표자 비밀번호로 잠겨 있고, 새로고침하거나 🔒 대표자 잠금을 누르면 다시 잠겨요.<br>· 데이터는 Supabase에 그대로 저장되니 아주 민감한 정보는 적지 않는 편이 안전해요.<br>· Supabase를 연결하지 않아도 이 기기의 브라우저에 자동 저장돼요.</p>' +
           '</div>' +
@@ -2155,6 +2168,7 @@
     document.body.classList.add('sheet-open');
     bindSheetCommon();
     updateSettingsSyncState();
+    updatePushUI();
 
     document.getElementById('sbForm').addEventListener('submit', async function (e) {
       e.preventDefault();
@@ -2197,6 +2211,197 @@
       setSyncUI(); updateSettingsSyncState();
       toast('로컬 모드로 바꿨어요 (이 기기 데이터는 그대로)');
     });
+
+    document.getElementById('pushToggleBtn').addEventListener('click', togglePush);
+    document.getElementById('pushGuideBtn').addEventListener('click', openPushGuide);
+  }
+
+  /* ================= 폰 알림 (Web Push) ================= */
+  function pushVapidKey() {
+    const c = window.CAFE_OPS_CONFIG || {};
+    return String(c.vapidPublicKey || '').trim();
+  }
+  function isIOSDevice() {
+    const ua = navigator.userAgent || '';
+    if (/iPad|iPhone|iPod/.test(ua)) return true;
+    return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  }
+  function isStandaloneApp() {
+    try {
+      if (window.navigator.standalone === true) return true;
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+      if (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) return true;
+    } catch (e) {}
+    return false;
+  }
+  function pushSupported() {
+    return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+  }
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const raw = atob(base64);
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+  function pushStateText() {
+    if (!pushSupported()) return '이 브라우저는 폰 알림(Web Push)을 지원하지 않아요.';
+    if (isIOSDevice() && !isStandaloneApp()) return '아이폰은 홈 화면에 추가한 관리수첩 앱에서만 알림을 켤 수 있어요.';
+    if (push.on) return '🟢 알림 켜짐 — 새 항목이 추가되면 이 폰으로 푸시가 와요.';
+    if (Notification.permission === 'denied') return '🔴 알림이 차단돼 있어요. 폰 설정(또는 브라우저 설정)에서 알림을 허용해 주세요.';
+    return '⚪ 알림 꺼짐 — 켜면 새 항목이 추가될 때 바로 알려 드려요.';
+  }
+  function updatePushUI() {
+    push.supported = pushSupported();
+    const btn = document.getElementById('btnPush');
+    if (btn) {
+      btn.textContent = push.on ? '🔔' : '🔕';
+      btn.classList.toggle('push-on', !!push.on);
+      btn.setAttribute('aria-pressed', push.on ? 'true' : 'false');
+      btn.setAttribute('aria-label', push.on ? '폰 알림 켜짐 — 눌러서 끄기' : '폰 알림 켜기');
+      btn.title = push.on ? '폰 알림 켜짐' : '폰 알림 꺼짐';
+    }
+    const st = document.getElementById('setPushState');
+    if (st) st.textContent = pushStateText();
+    const b = document.getElementById('pushToggleBtn');
+    if (b) {
+      b.textContent = push.on ? '알림 끄기' : '알림 켜기';
+      b.classList.toggle('ghost', !!push.on);
+      b.classList.toggle('primary', !push.on);
+      b.disabled = !!push.busy;
+    }
+  }
+  async function getSwReg() {
+    if (!('serviceWorker' in navigator)) return null;
+    try {
+      let reg = await navigator.serviceWorker.getRegistration('./');
+      if (!reg) reg = await navigator.serviceWorker.register('./sw.js');
+      if (!reg.active) { try { await navigator.serviceWorker.ready; } catch (e) {} }
+      return reg;
+    } catch (e) { return null; }
+  }
+  async function upsertPushSub(sub) {
+    if (!sb.cfg) return;
+    const j = sub.toJSON();
+    await rest('cafe_ops_push_subs', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({
+        endpoint: j.endpoint,
+        p256dh: (j.keys && j.keys.p256dh) || '',
+        auth: (j.keys && j.keys.auth) || '',
+        user_agent: String(navigator.userAgent || '').slice(0, 400),
+        updated_at: nowISO()
+      })
+    });
+  }
+  async function deletePushSub(endpoint) {
+    if (!sb.cfg) return;
+    await rest('cafe_ops_push_subs?endpoint=eq.' + encodeURIComponent(endpoint), { method: 'DELETE' });
+  }
+  async function syncExistingPushSub() {
+    push.supported = pushSupported();
+    push.on = false;
+    if (!push.supported || !pushVapidKey()) { updatePushUI(); return; }
+    try {
+      const reg = push.reg || await getSwReg();
+      push.reg = reg;
+      if (reg && reg.pushManager) {
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          push.sub = sub; push.on = true;
+          try { localStorage.setItem(LS_PUSH_ON, '1'); } catch (e) {}
+          /* 기기 구독 정보 최신화 — 서버 행이 지워졌으면 되살린다 */
+          if (sb.cfg) { try { await upsertPushSub(sub); } catch (e) {} }
+        }
+      }
+    } catch (e) {}
+    updatePushUI();
+  }
+  async function enablePush() {
+    if (push.busy) return;
+    if (!pushVapidKey()) { toast('알림 설정이 아직 준비되지 않았어요'); return; }
+    if (!pushSupported() || (isIOSDevice() && !isStandaloneApp())) {
+      if (isIOSDevice() && !isStandaloneApp()) openPushGuide();
+      else toast('이 브라우저는 폰 알림(Web Push)을 지원하지 않아요');
+      return;
+    }
+    if (!sb.cfg) { toast('Supabase 연결을 확인해 주세요'); return; }
+    push.busy = true; updatePushUI();
+    try {
+      let perm = Notification.permission;
+      if (perm !== 'granted') perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        toast(perm === 'denied' ? '알림 권한이 차단돼 있어요. 폰 설정에서 알림을 허용해 주세요.' : '알림을 허용해야 푸시를 받을 수 있어요');
+        return;
+      }
+      const reg = push.reg || await getSwReg();
+      if (!reg || !reg.pushManager) { toast('알림 준비를 하지 못했어요. 잠시 뒤 다시 시도해 주세요'); return; }
+      push.reg = reg;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(pushVapidKey()) });
+      }
+      push.sub = sub; push.on = true;
+      try { localStorage.setItem(LS_PUSH_ON, '1'); } catch (e) {}
+      try {
+        await upsertPushSub(sub);
+        toast('알림을 켰어요! 새 항목이 추가되면 이 폰으로 알려 드려요');
+      } catch (e) {
+        toast('알림은 켰지만 서버 저장에 실패했어요. 잠시 뒤 다시 시도해 주세요');
+      }
+    } catch (e) {
+      push.on = false;
+      toast('알림을 켜지 못했어요: ' + String((e && e.message) || e).slice(0, 80));
+    } finally {
+      push.busy = false; updatePushUI();
+    }
+  }
+  async function disablePush() {
+    if (push.busy) return;
+    push.busy = true; updatePushUI();
+    try {
+      const reg = push.reg || await getSwReg();
+      let sub = push.sub || (reg && reg.pushManager ? await reg.pushManager.getSubscription() : null);
+      if (sub) {
+        try { await deletePushSub(sub.endpoint); } catch (e) {}
+        try { await sub.unsubscribe(); } catch (e) {}
+      }
+      push.sub = null; push.on = false;
+      try { localStorage.removeItem(LS_PUSH_ON); } catch (e) {}
+      toast('알림을 껐어요');
+    } catch (e) {
+      toast('알림을 끄지 못했어요');
+    } finally {
+      push.busy = false; updatePushUI();
+    }
+  }
+  function togglePush() {
+    if (push.on) disablePush(); else enablePush();
+  }
+  function openPushGuide() {
+    const w = sheetWrap();
+    w.innerHTML =
+      '<div class="sheet-backdrop" data-sheet-close></div>' +
+      '<div class="sheet" role="dialog" aria-modal="true" aria-label="폰 알림 켜는 방법">' +
+        '<div class="sheet-grip" aria-hidden="true"></div>' +
+        '<div class="sheet-head"><h3>폰 알림 켜는 방법</h3>' +
+          '<button type="button" class="icon-btn sm" data-sheet-close aria-label="닫기">✕</button></div>' +
+        '<div class="sheet-body">' +
+          '<p class="push-guide-lead">아이폰은 <b>홈 화면에 추가한 관리수첩 앱</b>에서만 알림을 켤 수 있어요.</p>' +
+          '<ol class="push-steps">' +
+            '<li>Safari 아래 <b>공유(□↑)</b> 버튼을 누릅니다.</li>' +
+            '<li><b>홈 화면에 추가</b>를 고르고 <b>추가</b>를 누릅니다.</li>' +
+            '<li>홈 화면의 <b>관리수첩</b> 앱을 열고 <b>🔔</b> 버튼 → <b>허용</b>을 누릅니다.</li>' +
+          '</ol>' +
+          '<p class="hint">안드로이드 크롬은 이 브라우저에서 바로 🔔를 눌러도 되고, <b>⋮ → 설치 및 바로가기 만들기 → 설치</b>로 앱처럼 깔아도 됩니다.</p>' +
+          '<div class="sheet-actions"><button type="button" class="btn primary grow" data-sheet-close>알겠어요</button></div>' +
+        '</div>' +
+      '</div>';
+    w.classList.add('open');
+    document.body.classList.add('sheet-open');
+    bindSheetCommon();
   }
 
   /* ================= 탭 ================= */
@@ -2227,6 +2432,8 @@
 
     document.getElementById('btnSettings').addEventListener('click', openSettings);
     document.getElementById('syncPill').addEventListener('click', openSettings);
+    const btnPush = document.getElementById('btnPush');
+    if (btnPush) btnPush.addEventListener('click', togglePush);
 
     /* 쇼핑 */
     document.getElementById('panel-shopping').addEventListener('click', function (e) {
@@ -2399,7 +2606,20 @@
   function registerSW() {
     if (!('serviceWorker' in navigator)) return;
     if (!/^https?:$/.test(location.protocol)) return;
-    try { navigator.serviceWorker.register('./sw.js').catch(function () {}); } catch (e) {}
+    try {
+      navigator.serviceWorker.register('./sw.js').then(function (reg) {
+        push.reg = reg;
+        try { reg.update(); } catch (e) {}
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  /* 푸시 알림을 누르면 열 탭(?tab=shopping|tasks|info|creds|contract) */
+  function applyTabFromQuery() {
+    try {
+      const t = new URLSearchParams(location.search).get('tab');
+      if (t && ['shopping', 'tasks', 'info', 'creds', 'contract'].indexOf(t) >= 0) switchTab(t);
+    } catch (e) {}
   }
 
   /* ================= 시작 ================= */
@@ -2421,6 +2641,9 @@
     if (getSbConfig().url) startSync();
     else { setSyncUI(); updateSettingsSyncState(); }
     registerSW();
+    applyTabFromQuery();
+    updatePushUI();
+    syncExistingPushSub();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
