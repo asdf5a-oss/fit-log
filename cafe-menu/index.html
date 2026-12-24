@@ -466,12 +466,12 @@ document.getElementById("cSubmit").onclick = async () => {
   errEl.style.display = "none";
 
   const lines = cart.map(x => `- ${x.name} (${x.temp}) ${x.qty}잔 = ${won(x.price*x.qty)}`);
-  orderText = `[커피사피엔스 가산 한라원앤원점 주문]\n배달 · ${addr}\n전화: ${phone}\n\n`
+  orderText = `[커피사피엔스 가산 한라원앤원점 주문]\n배달 주소: ${addr}\n전화: ${phone}\n\n`
     + lines.join("\n") + `\n\n합계 ${won(cartTotal())}`
     + (memo ? `\n요청: ${memo}` : "")
-    + `\n\n결제: 계좌이체 또는 카드결제`
-    + `\n- 계좌이체: 카카오뱅크 ${ACCT} (예금주 권도진(커피사피엔스 가산 한라원앤원점))`
-    + `\n- 카드결제: 방문해서 단말기로 결제해 드려요`;
+    + (payVal === "card"
+        ? `\n\n결제: 카드결제 (단말기 준비 요청)\n- 방문해서 단말기로 결제해 드려요`
+        : `\n\n결제: 계좌이체\n- 카카오뱅크 ${ACCT} (예금주 권도진(커피사피엔스 가산 한라원앤원점))\n- 입금 확인 부탁드려요`);
 
   const btn = document.getElementById("cSubmit");
   btn.disabled = true; btn.textContent = "보내는 중…";
