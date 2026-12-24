@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>커피사피엔스 · QR 주문 접수</title>
+<meta name="theme-color" content="#1A287B">
+<link rel="icon" href="../favicon.svg">
+<style>
+  :root{ --navy:#1A287B; --cyan:#1B98D1; --cyan-l:#E8F5FC; --bg:#F4F6FB; --card:#fff; --line:#E3E7F0; --text:#1B1F2A; --muted:#8A91A3; }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif}
+  button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+  a{color:inherit}
+
+  /* PIN */
+  #pin{position:fixed;inset:0;z-index:100;background:linear-gradient(150deg,#121D5C,#1A287B 55%,#1B98D1);
+    color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px}
+  #pin h1{font-size:22px;margin:0 0 4px;letter-spacing:-.3px}
+  #pin p{opacity:.8;font-size:13px;margin:0 0 22px}
+  #pin input{width:190px;text-align:center;font-size:26px;letter-spacing:12px;padding:13px 8px 13px 20px;
+    border-radius:14px;border:0;outline:none;color:var(--navy);font-weight:800;background:#fff}
+  #pin button{margin-top:12px;width:190px;padding:13px;border-radius:14px;background:rgba(255,255,255,.95);
+    color:var(--navy);font-weight:800;font-size:15px}
+  #pin .err{height:18px;margin-top:10px;font-size:12.5px;color:#FFD5D0;font-weight:700}
+
+  /* 앱 */
+  header{position:sticky;top:0;z-index:30;background:linear-gradient(135deg,var(--navy),#2546B8 70%,var(--cyan));
+    color:#fff;padding:14px 16px;padding-top:calc(14px + env(safe-area-inset-top))}
+  .hd{display:flex;align-items:center;gap:10px}
+  .hd .t{font-size:16px;font-weight:800;letter-spacing:-.2px}
+  .hd .s{font-size:11.5px;opacity:.85;margin-top:2px}
+  .hd .sp{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .hbtn{width:36px;height:36px;border-radius:11px;background:rgba(255,255,255,.18);font-size:17px;display:flex;align-items:center;justify-content:center}
+  .hbtn.off{opacity:.45}
+  .sync{font-size:10.5px;padding:3px 7px;border-radius:999px;background:rgba(255,255,255,.2);font-weight:700}
+  main{padding:12px 12px calc(40px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
+  .summary{font-size:12.5px;color:#5B6377;margin:4px 4px 10px}
+
+  .card{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--cyan);border-radius:14px;
+    padding:13px 14px;margin-bottom:10px}
+  .card.pending{border-left-color:#F0A020}
+  .card.done{opacity:.55}
+  .card.new{box-shadow:0 0 0 2px rgba(27,152,209,.35),0 8px 20px rgba(26,40,123,.10)}
+  .chead{display:flex;align-items:center;gap:8px;margin-bottom:7px;flex-wrap:wrap}
+  .no{font-weight:800;font-size:15px}
+  .time{font-size:11.5px;color:var(--muted)}
+  .badge{margin-left:auto;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:#EEF2FA;color:#4A5266}
+  .badge.pending{background:#FFF3DC;color:#9A6200}
+  .badge.accepted{background:#E8F5FC;color:#0B6E9C}
+  .badge.making{background:#E8EEFF;color:#1A287B}
+  .badge.delivering{background:#E9F8EE;color:#1E7A43}
+  .line{display:flex;gap:6px;font-size:13.5px;line-height:1.55;align-items:flex-start}
+  .line .k{flex:0 0 auto}
+  .line b{font-weight:700}
+  .addr{font-weight:700}
+  .pay{font-size:12.5px;color:#4A5266}
+  .req{margin-top:5px;background:#FFF9EC;border:1px solid #FFE7B8;border-radius:9px;padding:7px 9px;font-size:12.5px;line-height:1.45}
+  ul.items{list-style:none;margin:9px 0 0;padding:9px 0 0;border-top:1px dashed var(--line)}
+  ul.items li{display:flex;align-items:baseline;gap:6px;font-size:13.5px;padding:3px 0}
+  ul.items .nm{font-weight:700}
+  ul.items .tmp{font-style:normal;font-weight:800;color:var(--cyan)}
+  ul.items .q{color:#5B6377}
+  ul.items .amt{margin-left:auto;font-weight:700}
+  .foot{display:flex;justify-content:space-between;align-items:baseline;margin-top:7px;font-weight:800}
+  .foot .tot{color:var(--navy);font-size:16px}
+  .steps{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+  .steps button{flex:1 1 70px;padding:9px 6px;border-radius:10px;border:1.5px solid var(--line);font-size:12.5px;font-weight:700;color:#5B6377;background:#fff}
+  .steps button.primary{border-color:var(--navy);background:var(--navy);color:#fff}
+  .steps button:disabled{opacity:.35}
+  .empty{text-align:center;color:var(--muted);font-size:13px;padding:50px 10px;line-height:1.7}
+
+  #toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);background:#1B1F2A;color:#fff;
+    font-size:13px;font-weight:700;padding:11px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:.2s;z-index:90;max-width:92vw}
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<div id="pin">
+  <h1>커피사피엔스 · QR 주문 접수</h1>
+  <p>매장 PIN 4자리를 입력해 주세요</p>
+  <input id="pinInput" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••">
+  <button id="pinBtn">열기</button>
+  <div class="err" id="pinErr"></div>
+</div>
+
+<header id="app" style="display:none">
+  <div class="hd">
+    <div>
+      <div class="t">QR 주문 접수</div>
+      <div class="s">커피사피엔스 가산 한라원앤원점</div>
+    </div>
+    <div class="sp">
+      <span class="sync" id="syncBadge">연결 중…</span>
+      <button class="hbtn" id="btnSound" aria-label="알림음 켜기/끄기">🔔</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" style="display:none">
+  <div class="summary" id="summary"></div>
+  <div id="list"></div>
+</main>
+
+<div id="toast"></div>
+
+<script>
+const SB_URL = "https://dcueibsilkkotqfkdepc.supabase.co";
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRjdWVpYnNpbGtrb3RxZmtkZXBjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3OTAzNzksImV4cCI6MjExMzM2NjM3OX0.M66_UUzcWmQAenbg8Qjg6MnlV2gjnzPwgg9eYmZ4oyU";
+const PIN_CODE = "0328";
+const HEAD = { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY };
+
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const won = n => Number(n||0).toLocaleString("ko-KR") + "원";
+const hm = iso => { const d = new Date(iso); return String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0"); };
+const ago = iso => { const s = Math.max(0, (Date.now() - new Date(iso).getTime())/1000);
+  if (s < 60) return "방금 전"; if (s < 3600) return Math.floor(s/60) + "분 전"; return Math.floor(s/3600) + "시간 전"; };
+
+const STEPS = [
+  {id:"pending", label:"접수 대기", short:"대기", badge:"⏳"},
+  {id:"accepted", label:"접수 확인", short:"접수 확인", badge:"✅"},
+  {id:"making", label:"제조 중", short:"제조 중", badge:"☕"},
+  {id:"delivering", label:"배달 출발", short:"배달 출발", badge:"🛵"},
+  {id:"done", label:"완료", short:"완료", badge:"🎉"},
+];
+const stepIdx = s => Math.max(0, STEPS.findIndex(x => x.id === s));
+const stepOf = s => STEPS[stepIdx(s)];
+
+const A = { orders: [], known: new Set(), fresh: new Set(), first: true, soundOn: localStorage.getItem("cafemenu_sound") !== "0",
+  audio: null, toastTimer: null, titleTimer: null, ws: null, hb: null, retry: null, busy: false };
+
+/* ---------- 알림음 (띵동) ---------- */
+function ctx(){ const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+  if (!A.audio) { try { A.audio = new AC(); } catch(e) { return null; } }
+  if (A.audio.state === "suspended") { try { A.audio.resume(); } catch(e){} }
+  return A.audio; }
+function chime(){
+  if (!A.soundOn) return; const c = ctx(); if (!c) return;
+  try {
+    const t0 = c.currentTime + 0.03;
+    [[987.77, 0.0, 0.36], [783.99, 0.24, 0.56]].forEach(([f, st, dur]) => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = "sine"; o.frequency.setValueAtTime(f, t0+st);
+      g.gain.setValueAtTime(0.0001, t0+st); g.gain.exponentialRampToValueAtTime(0.3, t0+st+0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0+st+dur);
+      o.connect(g); g.connect(c.destination); o.start(t0+st); o.stop(t0+st+dur+0.05);
+    });
+  } catch(e){}
+}
+function toast(msg){ const t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(A.toastTimer); A.toastTimer = setTimeout(() => t.classList.remove("show"), 3000); }
+function flashTitle(on){ if (!on) { clearInterval(A.titleTimer); A.titleTimer = null; document.title = "커피사피엔스 · QR 주문 접수"; return; }
+  if (A.titleTimer) return; let flip = false;
+  A.titleTimer = setInterval(() => { flip = !flip; document.title = flip ? "🔔 새 주문!" : "커피사피엔스 · QR 주문 접수"; }, 1000); }
+
+/* ---------- 데이터 ---------- */
+async function fetchOrders(){
+  const r = await fetch(`${SB_URL}/rest/v1/cafe_orders?select=*&order_no=like.Q*&order=created_at.desc&limit=200`, { headers: HEAD });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return (await r.json()).filter(o => String(o.order_no).startsWith("Q"));
+}
+async function refresh(via){
+  if (A.busy) return; A.busy = true;
+  try {
+    const orders = await fetchOrders();
+    A.busy = false;
+    apply(orders);
+  } catch(e) { A.busy = false; document.getElementById("syncBadge").textContent = "연결 끊김"; }
+}
+function apply(orders){
+  A.orders = orders;
+  const pending = orders.filter(o => o.status === "pending");
+  const fresh = pending.filter(o => !A.known.has(o.id));
+  orders.forEach(o => A.known.add(o.id));
+  const badge = document.getElementById("syncBadge"); badge.textContent = "실시간 연결됨";
+
+  if (A.first) { A.first = false; render(); return; }
+  if (fresh.length) {
+    fresh.forEach(o => A.fresh.add(o.id));
+    chime();
+    toast("🔔 새 주문 " + fresh.length + "건! (" + fresh.map(o => "#" + o.order_no).join(", ") + ")");
+    if (document.hidden) flashTitle(true);
+  }
+  render();
+}
+
+/* ---------- 그리기 ---------- */
+function cardHtml(o){
+  const idx = stepIdx(o.status), st = stepOf(o.status);
+  const items = (o.items || []).map(it =>
+    `<li><span class="nm">${esc(it.name)}</span><em class="tmp">${esc(it.temp||"")}</em>` +
+    `<span class="q">× ${Number(it.qty||0)}</span><span class="amt">${won(it.line_total)}</span></li>`).join("");
+  const pay = o.payment_method === "transfer" ? "🏦 계좌이체 (입금 확인)" : "💳 카드결제 (방문 시 단말기)";
+  const digits = String(o.phone||"").replace(/[^0-9+]/g,"");
+  const steps = STEPS.map((s, i) => {
+    const dis = i <= idx ? " disabled" : "";
+    const cls = i === Math.max(idx+1, 1) ? " primary" : "";
+    return `<button type="button" class="${cls.trim()}" data-id="${esc(o.id)}" data-s="${s.id}"${dis}>${s.short}</button>`;
+  }).join("");
+  const cls = ["card", o.status, A.fresh.has(o.id) ? "new" : ""].join(" ");
+  return `<article class="${cls}" data-id="${esc(o.id)}">` +
+    `<div class="chead"><span class="no">#${esc(o.order_no)}</span><span class="time">${ago(o.created_at)} · ${hm(o.created_at)}</span>` +
+    `<span class="badge ${esc(o.status)}">${st.badge} ${st.label}</span></div>` +
+    `<div class="line"><span class="k">📍</span><span class="addr">QR 배달 · ${esc(o.room || "주소 없음")}</span></div>` +
+    `<div class="line"><span class="k">📞</span>` + (digits ? `<a href="tel:${esc(digits)}"><b>${esc(o.phone||"")}</b></a>` : "전화번호 없음") + `</div>` +
+    `<div class="line"><span class="k">💳</span><span class="pay">${pay}</span></div>` +
+    (o.request ? `<div class="req">📝 ${esc(o.request)}</div>` : "") +
+    `<ul class="items">${items}</ul>` +
+    `<div class="foot"><span>합계</span><span class="tot">${won(o.total)}</span></div>` +
+    `<div class="steps">${steps}</div></article>`;
+}
+function render(){
+  const list = document.getElementById("list");
+  const sorted = A.orders.slice().sort((a,b) => {
+    const ad = a.status === "done" ? 1 : 0, bd = b.status === "done" ? 1 : 0;
+    if (ad !== bd) return ad - bd;
+    return new Date(b.created_at) - new Date(a.created_at);
+  });
+  const pend = A.orders.filter(o => o.status === "pending").length;
+  document.getElementById("summary").textContent = "오늘 접수 " + A.orders.filter(o => new Date(o.created_at).toDateString() === new Date().toDateString()).length + "건 · 접수 대기 " + pend + "건";
+  if (!sorted.length) { list.innerHTML = `<div class="empty"><b>아직 QR 주문이 없어요</b><br>새 주문이 들어오면 알림음과 함께 여기에 떠요.</div>`; return; }
+  list.innerHTML = sorted.map(cardHtml).join("");
+}
+
+/* ---------- 상태 변경 ---------- */
+document.getElementById("list").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-s]"); if (!b || b.disabled) return;
+  const id = b.dataset.id, next = b.dataset.s;
+  const o = A.orders.find(x => x.id === id); if (!o) return;
+  const at = new Date().toISOString();
+  const log = (Array.isArray(o.status_log) ? o.status_log : []).concat([{status: next, at}]);
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/cafe_orders?id=eq.${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: Object.assign({ "Content-Type": "application/json", Prefer: "return=representation" }, HEAD),
+      body: JSON.stringify({ status: next, status_log: log, updated_at: at })
+    });
+    if (r.ok) { A.fresh.delete(id); await refresh("status"); }
+    else toast("상태 변경에 실패했어요");
+  } catch(err){ toast("상태 변경에 실패했어요"); }
+});
+
+/* ---------- Realtime (Supabase postgres_changes) ---------- */
+function connectRealtime(){
+  if (typeof WebSocket === "undefined") return;
+  const base = SB_URL.replace(/^http/i, "ws").replace(/\/+$/, "");
+  let ref = 1;
+  function schedule(){ if (A.retry) clearTimeout(A.retry); A.retry = setTimeout(() => { A.retry = null; open(); }, 8000); }
+  function open(){
+    try { A.ws = new WebSocket(base + "/realtime/v1/websocket?apikey=" + encodeURIComponent(SB_KEY) + "&vsn=1.0.0"); }
+    catch(e){ schedule(); return; }
+    A.ws.onopen = () => {
+      const r = String(ref++);
+      A.ws.send(JSON.stringify({ topic:"realtime:cafe_menu", event:"phx_join",
+        payload:{ config:{ broadcast:{ack:false,self:false}, presence:{key:""}, postgres_changes:[{event:"*", schema:"public", table:"cafe_orders"}] }, access_token: SB_KEY }, ref:r, join_ref:r }));
+      if (A.hb) clearInterval(A.hb);
+      A.hb = setInterval(() => { if (A.ws && A.ws.readyState === 1) A.ws.send(JSON.stringify({topic:"phoenix",event:"heartbeat",payload:{},ref:String(ref++)})); }, 25000);
+    };
+    A.ws.onmessage = ev => {
+      let m; try { m = JSON.parse(ev.data); } catch(e){ return; }
+      if (m.event === "postgres_changes") refresh("realtime");
+      else if (m.event === "phx_reply") { const s = m.payload && m.payload.status; if (s === "ok") document.getElementById("syncBadge").textContent = "실시간 연결됨"; }
+      else if (m.event === "phx_error" || m.event === "sys") { /* 아래 onclose 가 처리 */ }
+    };
+    A.ws.onclose = () => { if (A.hb) { clearInterval(A.hb); A.hb = null; } A.ws = null;
+      document.getElementById("syncBadge").textContent = "다시 연결 중…"; schedule(); };
+    A.ws.onerror = () => {};
+  }
+  open();
+}
+
+/* ---------- 알림음 토글 ---------- */
+function updateSoundUI(){ const b = document.getElementById("btnSound"); b.textContent = A.soundOn ? "🔔" : "🔕"; b.classList.toggle("off", !A.soundOn); }
+document.getElementById("btnSound").onclick = () => { A.soundOn = !A.soundOn; localStorage.setItem("cafemenu_sound", A.soundOn ? "1" : "0");
+  updateSoundUI(); if (A.soundOn) { ctx(); chime(); } toast(A.soundOn ? "🔔 알림음을 켰어요" : "🔕 알림음을 껐어요"); };
+
+/* ---------- 시작 ---------- */
+function start(){
+  document.getElementById("pin").style.display = "none";
+  document.getElementById("app").style.display = "";
+  document.getElementById("main").style.display = "";
+  updateSoundUI();
+  connectRealtime();
+  refresh("init");
+  setInterval(() => { if (!document.hidden) refresh("poll"); }, 4000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh("visible"); flashTitle(false); } });
+}
+document.getElementById("pinBtn").onclick = () => {
+  const v = document.getElementById("pinInput").value;
+  if (v === PIN_CODE) { sessionStorage.setItem("cafemenu_admin_ok", "1"); ctx(); start(); }
+  else { document.getElementById("pinErr").textContent = "PIN이 맞지 않아요"; document.getElementById("pinInput").value = ""; document.getElementById("pinInput").focus(); }
+};
+document.getElementById("pinInput").addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("pinBtn").click(); });
+document.addEventListener("pointerdown", () => ctx(), { once: true });
+if (sessionStorage.getItem("cafemenu_admin_ok") === "1") start();
+</script>
+</body>
+</html>

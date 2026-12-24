@@ -101,6 +101,11 @@
   .done{white-space:pre-wrap;background:#F4F6FB;border:1px solid var(--line);border-radius:12px;
     padding:13px;font-size:13px;line-height:1.55;margin-top:12px}
   .fine{font-size:11.5px;color:var(--muted);line-height:1.5;margin-top:12px}
+  .acct{margin-top:10px;background:#F4F7FF;border:1px solid #D9E3FA;border-radius:12px;padding:11px 12px;font-size:12.5px;line-height:1.6}
+  .acct b{color:var(--navy)}
+  .acct button{margin-top:4px;font-size:12px;font-weight:700;color:var(--cyan)}
+  .err{color:#C0392B;font-size:12.5px;font-weight:700;margin-top:10px;display:none}
+  .sub b{color:var(--navy)}
 </style>
 </head>
 <body>
@@ -152,34 +157,33 @@
   <div class="sheet">
     <div class="grab"></div>
     <h3>주문서</h3>
-    <div class="sub">결제는 직원이 카드단말기를 가져가서 받아요.</div>
+    <div class="sub">결제는 <b>계좌이체</b> 아니면 <b>카드결제</b>예요. 카드결제는 직원이 방문해서 단말기로 결제해 드려요.</div>
     <div id="cartLines"></div>
     <div class="total"><span>합계</span><em id="cartTotal">0원</em></div>
 
-    <div class="lab">매장에서 드실까요, 포장일까요?</div>
-    <div class="seg" id="cType">
-      <button data-v="매장" class="on">매장</button>
-      <button data-v="포장">포장</button>
-    </div>
+    <div class="lab">배달받을 주소</div>
+    <input type="text" id="cAddr" placeholder="예: 한라원앤원타워 12층 1201호" autocomplete="street-address">
 
-    <div id="tableWrap">
-      <div class="lab">자리 번호</div>
-      <select id="cTable">
-        <option value="">자리 번호 선택</option>
-        <option>1번 자리</option>
-        <option>2번 자리</option>
-        <option>3번 자리</option>
-        <option>4번 자리</option>
-        <option>5번 자리</option>
-        <option>6번 자리</option>
-      </select>
-    </div>
+    <div class="lab">전화번호</div>
+    <input type="tel" id="cPhone" placeholder="010-0000-0000" autocomplete="tel">
 
     <div class="lab">요청할 게 있으면 적어 주세요</div>
     <textarea id="cMemo" rows="2" placeholder="예: 아메리카노 연하게요"></textarea>
 
-    <button class="big" id="cSubmit">주문서 만들기</button>
-    <div class="fine">이 단계에서는 결제가 일어나지 않아요. 주문서를 만들면 문자로 보내는 버튼이 나와요.</div>
+    <div class="lab">결제 방법</div>
+    <div class="seg" id="cPay">
+      <button type="button" data-v="transfer" class="on">계좌이체</button>
+      <button type="button" data-v="card">카드결제</button>
+    </div>
+    <div class="acct" id="acctBox">
+      <b>카카오뱅크 3333-39-3155284</b><br>예금주 권도진(커피사피엔스 가산 한라원앤원점)
+      <div><button type="button" id="acctCopy">계좌번호 복사</button></div>
+    </div>
+    <div class="fine" id="payNote" style="display:none">카드결제는 직원이 주문하신 주소로 방문해서 단말기로 결제해 드려요.</div>
+
+    <div class="err" id="cErr"></div>
+    <button class="big" id="cSubmit">주문하기</button>
+    <div class="fine">주문을 누르면 매장 화면으로 주문이 들어가고 알림이 울려요. 결제는 그다음에 계좌이체나 카드결제로 하시면 돼요.</div>
   </div>
 </div>
 
@@ -187,10 +191,10 @@
 <div class="ov" id="doneOv">
   <div class="sheet">
     <div class="grab"></div>
-    <h3>주문서가 만들어졌어요</h3>
-    <div class="sub">아래 주문서를 문자로 보내면 매장에 접수돼요. (예시라 실제 접수는 안 돼요)</div>
+    <h3 id="dTitle">주문이 접수됐어요!</h3>
+    <div class="sub" id="dSub">매장 화면에 주문이 뜨고, 알림음이 울려요.</div>
     <div class="done" id="dText"></div>
-    <a class="big" id="dSms" href="#" style="display:block;text-align:center;text-decoration:none">문자로 보내기</a>
+    <a class="big" id="dSms" href="#" style="display:none;text-align:center;text-decoration:none">문자로 보내기</a>
     <button class="big alt" id="dCopy">주문서 복사</button>
     <button class="big alt" id="dClose">닫기</button>
   </div>
@@ -199,7 +203,9 @@
 <script>
 /* ===== 메뉴: 네이버 플레이스 공개 메뉴판 (2026-12-24 확인, 최근 업데이트 26.01.01) =====
    패스오더 전용 100원 아메리카노 1개는 뺐다. */
-const STORE_PHONE = "821053701115";   // 예시에서는 대표님 휴대폰으로 보냄. 실제 매장 번호로 바꾸면 됨.
+const SB_URL = "https://dcueibsilkkotqfkdepc.supabase.co";
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRjdWVpYnNpbGtrb3RxZmtkZXBjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3OTAzNzksImV4cCI6MjExMzM2NjM3OX0.M66_UUzcWmQAenbg8Qjg6MnlV2gjnzPwgg9eYmZ4oyU";
+const SMS_FALLBACK = "821053701115";   // 접수 실패 시 문자 보낼 번호 (예시: 대표님 휴대폰)
 const MENU = [
  {cat:"커피", items:[
   ["아메리카노","A원두 : 부드러운 산미 / B원두 : 고소한",2000],
@@ -388,7 +394,8 @@ document.getElementById("cartbar").onclick = () => { if (cartCount()) openCart()
 
 /* ---------- 장바구니 시트 ---------- */
 const cartOv = document.getElementById("cartOv");
-let cTypeVal = "매장";
+let payVal = "transfer";
+const ACCT = "3333-39-3155284";
 
 function openCart(){
   renderCart();
@@ -413,32 +420,103 @@ function renderCart(){
 }
 function syncCart(){ renderCart(); renderCartbar(); }
 
-document.querySelectorAll("#cType button").forEach(b => b.onclick = () => {
-  cTypeVal = b.dataset.v;
-  document.querySelectorAll("#cType button").forEach(x => x.classList.toggle("on", x === b));
-  document.getElementById("tableWrap").style.display = cTypeVal === "매장" ? "" : "none";
-});
+function setPay(v){
+  payVal = v;
+  document.querySelectorAll("#cPay button").forEach(x => x.classList.toggle("on", x.dataset.v === v));
+  document.getElementById("acctBox").style.display = v === "transfer" ? "" : "none";
+  document.getElementById("payNote").style.display = v === "card" ? "" : "none";
+}
+document.querySelectorAll("#cPay button").forEach(b => b.onclick = () => setPay(b.dataset.v));
+document.getElementById("acctCopy").onclick = async () => {
+  const t = document.getElementById("acctCopy");
+  try { await navigator.clipboard.writeText(ACCT); t.textContent = "복사됐어요 ✓"; }
+  catch(e){ t.textContent = "복사가 안 됐어요 — 길게 눌러 복사해 주세요"; }
+  setTimeout(() => t.textContent = "계좌번호 복사", 1600);
+};
 
 /* 모든 시트 바깥을 누르면 닫기 */
 document.querySelectorAll(".ov").forEach(ov => ov.addEventListener("click", e => { if (e.target === ov) ov.classList.remove("on"); }));
 
 /* ---------- 주문서 ---------- */
 let orderText = "";
-document.getElementById("cSubmit").onclick = () => {
-  const lines = cart.map(x => `- ${x.name} (${x.temp}) ${x.qty}잔 = ${won(x.price*x.qty)}`);
-  const table = cTypeVal === "매장" ? (document.getElementById("cTable").value || "자리 미선택") : "포장";
+const mmdd = () => { const d = new Date(); return String(d.getMonth()+1).padStart(2,"0") + String(d.getDate()).padStart(2,"0"); };
+
+async function nextQNo(){
+  const p = mmdd();
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/cafe_orders?select=order_no&order_no=like.Q${p}-*&limit=200`, { headers: { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY } });
+    const rows = await r.json();
+    let max = 0;
+    (rows || []).forEach(x => { const m = /^Q\d{4}-(\d+)$/.exec(x.order_no || ""); if (m) max = Math.max(max, +m[1]); });
+    return `Q${p}-${String(max+1).padStart(2,"0")}`;
+  } catch(e) { return `Q${p}-${Math.floor(Math.random()*90+10)}`; }
+}
+
+document.getElementById("cSubmit").onclick = async () => {
+  const addr = document.getElementById("cAddr").value.trim();
+  const phone = document.getElementById("cPhone").value.trim();
   const memo = document.getElementById("cMemo").value.trim();
-  orderText = `[커피사피엔스 가산 한라원앤원점 주문]\n${cTypeVal}${cTypeVal === "매장" ? " · " + table : ""}\n\n`
+  const errEl = document.getElementById("cErr");
+  if (!addr || !phone) {
+    errEl.textContent = "배달받을 주소와 전화번호를 꼭 적어 주세요.";
+    errEl.style.display = "block";
+    (addr ? document.getElementById("cPhone") : document.getElementById("cAddr")).focus();
+    return;
+  }
+  errEl.style.display = "none";
+
+  const lines = cart.map(x => `- ${x.name} (${x.temp}) ${x.qty}잔 = ${won(x.price*x.qty)}`);
+  orderText = `[커피사피엔스 가산 한라원앤원점 주문]\n배달 · ${addr}\n전화: ${phone}\n\n`
     + lines.join("\n") + `\n\n합계 ${won(cartTotal())}`
     + (memo ? `\n요청: ${memo}` : "")
-    + `\n결제는 카드단말기로 받을게요.`;
+    + `\n\n결제: 계좌이체 또는 카드결제`
+    + `\n- 계좌이체: 카카오뱅크 ${ACCT} (예금주 권도진(커피사피엔스 가산 한라원앤원점))`
+    + `\n- 카드결제: 방문해서 단말기로 결제해 드려요`;
+
+  const btn = document.getElementById("cSubmit");
+  btn.disabled = true; btn.textContent = "보내는 중…";
+  const now = new Date().toISOString();
+  const orderNo = await nextQNo();
+  const row = {
+    id: "qr-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+    order_no: orderNo,
+    status: "pending",
+    items: cart.map(x => ({ name: x.name, temp: x.temp, qty: x.qty, unit_price: x.price, line_total: x.price * x.qty, summary: "" })),
+    total: cartTotal(),
+    building: "QR 배달",
+    floor: "",
+    room: addr,
+    customer_name: "",
+    phone: phone,
+    request: memo,
+    payment_method: payVal === "transfer" ? "transfer" : "card_on_delivery",
+    status_log: [{ status: "pending", at: now }],
+    created_at: now,
+    updated_at: now
+  };
+  let ok = false;
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/cafe_orders`, {
+      method: "POST",
+      headers: { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY, "Content-Type": "application/json", Prefer: "return=representation" },
+      body: JSON.stringify(row)
+    });
+    ok = r.ok;
+  } catch(e) { ok = false; }
+  btn.disabled = false; btn.textContent = "주문하기";
+
+  document.getElementById("dTitle").textContent = ok ? "주문이 접수됐어요!" : "접수에 실패했어요";
+  document.getElementById("dSub").textContent = ok
+    ? "매장 화면에 주문이 뜨고, 알림음이 울려요."
+    : "매장 화면으로 안 들어갔어요. 아래 문자로 보내 주세요.";
   document.getElementById("dText").textContent = orderText;
-
-  // 아이폰/안드로이드 문자 앱에 주문서를 미리 채워 넣는다.
-  const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-  const sep = isIOS ? "&body=" : "?body=";
-  document.getElementById("dSms").href = `sms:+${STORE_PHONE}${sep}${encodeURIComponent(orderText)}`;
-
+  const sms = document.getElementById("dSms");
+  if (ok) { sms.style.display = "none"; }
+  else {
+    const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    sms.href = `sms:+${SMS_FALLBACK}${isIOS ? "&body=" : "?body="}${encodeURIComponent(orderText)}`;
+    sms.style.display = "block";
+  }
   cartOv.classList.remove("on");
   document.getElementById("doneOv").classList.add("on");
 };
@@ -449,10 +527,12 @@ document.getElementById("dCopy").onclick = async () => {
 };
 document.getElementById("dClose").onclick = () => {
   document.getElementById("doneOv").classList.remove("on");
-  cart = []; cTypeVal = "매장";
-  document.querySelectorAll("#cType button").forEach(x => x.classList.toggle("on", x.dataset.v === "매장"));
-  document.getElementById("tableWrap").style.display = "";
+  cart = [];
+  setPay("transfer");
+  document.getElementById("cAddr").value = "";
+  document.getElementById("cPhone").value = "";
   document.getElementById("cMemo").value = "";
+  document.getElementById("cErr").style.display = "none";
   renderCartbar();
 };
 
