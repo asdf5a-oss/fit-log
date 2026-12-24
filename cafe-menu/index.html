@@ -106,7 +106,8 @@
   .seg button.on{border-color:var(--navy);background:var(--navy);color:#fff;
     box-shadow:0 4px 12px rgba(26,40,123,.2)}
   .seg button:disabled{opacity:.35;text-decoration:line-through}
-  .seg.bean button{height:auto;padding:10px 0;line-height:1.25;font-size:14px}
+  .seg.bean{display:grid;grid-template-columns:1fr 1fr}
+  .seg.bean button{height:auto;padding:10px 4px;line-height:1.25;font-size:14px}
   .seg.bean button small{display:block;font-size:11px;font-weight:600;opacity:.8;margin-top:2px}
   .qty{display:flex;align-items:center;gap:14px;border:1.5px solid var(--line);border-radius:13px;padding:6px 10px;width:max-content}
   .qty button{width:34px;height:34px;font-size:20px;font-weight:700;color:var(--navy)}
@@ -196,7 +197,9 @@
       <div class="lab">원두 선택</div>
       <div class="seg bean" id="iBean">
         <button type="button" data-b="A원두" class="on">A원두<small>부드러운 산미</small></button>
-        <button type="button" data-b="B원두">B원두<small>고소한</small></button>
+        <button type="button" data-b="B원두">B원두<small>진하고 고소한</small></button>
+        <button type="button" data-b="C원두">C원두<small>오늘의 원두</small></button>
+        <button type="button" data-b="D원두">D원두<small>디카페인</small></button>
       </div>
     </div>
     <div class="lab">수량</div>
@@ -262,7 +265,7 @@ const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 const SMS_FALLBACK = "821053701115";   // 접수 실패 시 문자 보낼 번호 (예시: 대표님 휴대폰)
 const MENU = [
  {cat:"커피", items:[
-  ["아메리카노","A원두 : 부드러운 산미 / B원두 : 고소한",2000],
+  ["아메리카노","원두 4종 중 선택 가능",2000],
   ["아메리카노 디카페인","디카페인 아메리카노",2000],
   ["헤이즐아메리카노","헤이즐럿 아메리카노",2500],
   ["꿀아메리카노","꿀이 첨가된 아메리카노",2000],
