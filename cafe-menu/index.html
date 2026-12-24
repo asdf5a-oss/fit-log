@@ -241,7 +241,6 @@
     <div class="sub" id="dSub">매장 화면에 주문이 뜨고, 아래 버튼을 누르면 문자 앱에 주문서가 적힌 채로 열려요. 보내기만 누르면 돼요.</div>
     <div class="done" id="dText"></div>
     <a class="big" id="dSms" href="#" style="display:block;text-align:center;text-decoration:none">문자로 보내기</a>
-    <button class="big alt" id="dCopy">주문서 복사</button>
     <button class="big alt" id="dClose">닫기</button>
   </div>
 </div>
@@ -565,11 +564,6 @@ document.getElementById("cSubmit").onclick = async () => {
   if (/iPhone|Android/i.test(navigator.userAgent)) {
     setTimeout(() => { try { window.location.href = document.getElementById("dSms").href; } catch(e){} }, 400);
   }
-};
-document.getElementById("dCopy").onclick = async () => {
-  try { await navigator.clipboard.writeText(orderText); document.getElementById("dCopy").textContent = "복사됐어요 ✓"; }
-  catch(e){ document.getElementById("dCopy").textContent = "복사가 안 됐어요 — 길게 눌러 복사해 주세요"; }
-  setTimeout(()=>document.getElementById("dCopy").textContent = "주문서 복사", 1600);
 };
 document.getElementById("dClose").onclick = () => {
   document.getElementById("doneOv").classList.remove("on");
