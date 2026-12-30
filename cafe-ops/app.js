@@ -73,10 +73,12 @@
   function maxSort(arr) {
     return (arr || []).reduce(function (m, x) { return Math.max(m, Number(x.sort) || 0); }, 0);
   }
-  /* 계정 사이트 주소 정리: 빈 값이면 '', 스킴이 없으면 https:// 를 붙이고, http(s) 가 아닌 주소는 버린다 */
+  /* 계정·품목 주소 정리: 붙여넣은 공유 문구 안에 http(s):// 주소가 있으면 그 주소만 뽑고, 빈 값이면 '', 스킴이 없으면 https:// 를 붙인다 */
   function cleanCredUrl(v) {
     let u = String(v == null ? '' : v).trim();
     if (!u) return '';
+    const m = u.match(/https?:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s"'<>]*)?/i);
+    if (m) return m[0];
     if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = 'https://' + u;
     if (!/^https?:\/\//i.test(u)) return '';
     return u;
