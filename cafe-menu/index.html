@@ -262,7 +262,7 @@
    패스오더 전용 100원 아메리카노 1개는 뺐다. */
 const SB_URL = "https://dcueibsilkkotqfkdepc.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRjdWVpYnNpbGtrb3RxZmtkZXBjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3OTAzNzksImV4cCI6MjExMzM2NjM3OX0.M66_UUzcWmQAenbg8Qjg6MnlV2gjnzPwgg9eYmZ4oyU";
-const SMS_FALLBACK = "821046280328";   // 주문 문자 보낼 번호 (010-4628-0328)
+const SMS_FALLBACK = "05066690328";   // 주문 문자 보낼 번호 (050-6669-0328)
 const MENU = [
  {cat:"커피", items:[
   ["아메리카노","원두 4종 중 선택 가능",2000],
@@ -592,7 +592,7 @@ document.getElementById("cSubmit").onclick = async () => {
     : "매장 화면으로 안 들어갔어요. 아래 문자로 보내 주세요.";
   document.getElementById("dText").textContent = orderText;
   const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-  document.getElementById("dSms").href = `sms:+${SMS_FALLBACK}${isIOS ? "&body=" : "?body="}${encodeURIComponent(orderText)}`;
+  document.getElementById("dSms").href = `sms:${SMS_FALLBACK}${isIOS ? "&body=" : "?body="}${encodeURIComponent(orderText)}`;
   cartOv.classList.remove("on");
   document.getElementById("doneOv").classList.add("on");
 
